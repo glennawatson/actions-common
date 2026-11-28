@@ -1,6 +1,69 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices",
+    ":separateMajorReleases",
+    ":combinePatchMinorReleases",
+    "group:dotnetMonorepo",
+    "group:nugetMonorepo",
+    "security:openssf-scorecard"
+  ],
+  "mode": "full",
+  "timezone": "Australia/Melbourne",
+  "prConcurrentLimit": 10,
+  "prHourlyLimit": 10,
+  "labels": ["dependencies"],
+  "recreateWhen": "auto",
+  "semanticCommits": "enabled",
+  "semanticCommitType": "build",
+  "semanticCommitScope": "deps",
+  "commitMessageAction": "bump",
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": true,
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "schedule": ["at any time"],
+    "labels": ["dependencies", "security"]
+  },
   "packageRules": [
+    {
+      "description": "StyleSharp, PerformanceSharp and SecuritySharp ship from one pipeline and share $(RoslynCommonAnalyzersVersion), so one PR moves the property.",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": ["/^(StyleSharp|PerformanceSharp|SecuritySharp)\\.Analyzers$/"],
+      "groupName": "RoslynCommonAnalyzers",
+      "labels": ["dependencies", "build-gate"]
+    },
+    {
+      "description": "Callers run these actions from main, so references to this repository stay on main instead of following a pinned commit.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["glennawatson/actions-common"],
+      "enabled": false
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "Pinning names the group it pins rather than the generic dependencies topic.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["pin", "pinDigest"],
+      "group": {
+        "commitMessageTopic": "GitHub Actions digests"
+      }
+    },
+    {
+      "description": "The workflow input holds the Windows App SDK major.minor, so only stable releases are offered, cut to major.minor.",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["Microsoft.WindowsAppSDK"],
+      "extractVersion": "^(?<version>\\d+\\.\\d+)\\.\\d+$"
+    },
+    {
+      "description": "The runtime binaries are checked against pinned SHA-256 values in appimage-build.cs, so a new release needs those values updated in the same PR before its build passes.",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["AppImage/type2-runtime"],
+      "versioning": "regex:^(?<major>\\d{4})(?<minor>\\d{2})(?<patch>\\d{2})$"
+    },
     {
       "description": "Keep .NET 10 package entries on 10.x.",
       "matchDatasources": ["nuget"],
@@ -34,6 +97,45 @@
       "ignoreUnstable": false,
       "groupName": ".NET 11 packages",
       "groupSlug": "dotnet-11"
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "Packages a file-based app pins inline with #:package Name@Version. Versionless #:package lines take their version from Directory.Packages.props, which the nuget manager already reads.",
+      "customType": "regex",
+      "managerFilePatterns": ["/\\.cs$/"],
+      "matchStrings": [
+        "(?m)^#:package\\s+(?<depName>[^@\\s]+)@(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "nuget"
+    },
+    {
+      "description": "MSBuild SDKs a file-based app pins inline with #:sdk Name@Version.",
+      "customType": "regex",
+      "managerFilePatterns": ["/\\.cs$/"],
+      "matchStrings": [
+        "(?m)^#:sdk\\s+(?<depName>[^@\\s]+)@(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "nuget",
+      "depTypeTemplate": "msbuild-sdk"
+    },
+    {
+      "description": "The AppImage runtime release appimage-build.cs downloads.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/actions/appimage-build/appimage-build\\.cs$/"],
+      "matchStrings": [
+        "https://github\\.com/AppImage/type2-runtime/releases/download/(?<currentValue>\\d{8})/"
+      ],
+      "depNameTemplate": "AppImage/type2-runtime",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "description": "Workflow and action input defaults marked with a # renovate: datasource=... depName=... comment on the line above.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/(workflows|actions)/.+\\.ya?ml$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*default:\\s*['\"]?(?<currentValue>[^'\"\\s]+)['\"]?"
+      ]
     }
   ]
 }
