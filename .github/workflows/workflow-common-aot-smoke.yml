@@ -41,6 +41,11 @@ on:
         default: false
         description: 'If true, run workload restore during environment setup.'
 
+      includeMacOS:
+        type: boolean
+        default: false
+        description: 'Also publish and run the osx-arm64 native executable on macOS'
+
 jobs:
   changes:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
@@ -56,17 +61,11 @@ jobs:
     name: aot-smoke (${{ matrix.rid }})
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ fromJSON('{"win-x64":"windows-latest","linux-x64":"ubuntu-latest","osx-arm64":"macos-latest"}')[matrix.rid] }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            rid: win-x64
-          - os: ubuntu-latest
-            rid: linux-x64
-          - os: macos-latest
-            rid: osx-arm64
+        rid: ${{ fromJSON(inputs.includeMacOS && '["win-x64","linux-x64","osx-arm64"]' || '["win-x64","linux-x64"]') }}
     env:
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
     steps:

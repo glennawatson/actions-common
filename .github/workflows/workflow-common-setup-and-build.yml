@@ -41,6 +41,11 @@ on:
         default: true
         description: 'Run tests + collect coverage on each OS'
 
+      includeMacOS:
+        type: boolean
+        default: false
+        description: 'Also build on macOS for Apple targets or Mac-specific tests'
+
       minverMinimumMajorMinor:
         type: string
         default: ''
@@ -212,7 +217,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(inputs.includeMacOS && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     env:
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
     steps:
