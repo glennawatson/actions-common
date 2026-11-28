@@ -55,7 +55,7 @@ runs:
   using: composite
   steps:
     - name: Setup .NET SDK
-      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
       with:
         # The action scripts here and in the minver action run on .NET 11, whatever the caller builds with.
         dotnet-version: |
@@ -90,7 +90,7 @@ runs:
     - name: Stamp version with MinVer
       id: minver
       if: inputs.stamp-version == 'true'
-      uses: glennawatson/actions-common/.github/actions/minver@ccd848765a7faee125e5e09b60acb86f34f9adc5 # main
+      uses: glennawatson/actions-common/.github/actions/minver@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
       with:
         tag-prefix: ${{ inputs.minver-tag-prefix }}
         minimum-major-minor: ${{ inputs.minver-minimum-major-minor }}
