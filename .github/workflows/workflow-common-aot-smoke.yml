@@ -50,7 +50,7 @@ jobs:
     steps:
       - name: Detect changed areas
         id: changes
-        uses: glennawatson/actions-common/.github/actions/detect-changes@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/detect-changes@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
 
   aot-smoke:
     name: aot-smoke (${{ matrix.rid }})
@@ -76,7 +76,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup .NET Environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/dotnet-environment@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
         with:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
@@ -99,7 +99,7 @@ jobs:
         run: dotnet publish "$PROJECT_FILE" --configuration "$CONFIGURATION" --runtime "$RID" --output "aot-publish"
 
       - name: Run native AOT smoke test
-        uses: glennawatson/actions-common/.github/actions/aot-smoke-run@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/aot-smoke-run@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
         with:
           project-file: ${{ inputs.projectFile }}
           executable-name: ${{ inputs.executableName }}

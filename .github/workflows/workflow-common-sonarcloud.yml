@@ -150,7 +150,7 @@ jobs:
     steps:
       - name: Detect changed areas
         id: changes
-        uses: glennawatson/actions-common/.github/actions/detect-changes@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/detect-changes@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
 
   sonarcloud:
     needs: changes
@@ -173,7 +173,7 @@ jobs:
 
       - name: Setup .NET Environment
         id: environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/dotnet-environment@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
         with:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
@@ -185,7 +185,7 @@ jobs:
           minver-default-pre-release-identifiers: ${{ inputs.minverDefaultPreReleaseIdentifiers }}
 
       - name: SonarCloud begin
-        uses: glennawatson/actions-common/.github/actions/sonarcloud@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/sonarcloud@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
         with:
           mode: begin
           project-key: ${{ inputs.sonarProjectKey }}
@@ -200,7 +200,7 @@ jobs:
           working-directory: ${{ inputs.srcFolder }}
 
       - name: Build
-        uses: glennawatson/actions-common/.github/actions/dotnet-build@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/dotnet-build@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -211,13 +211,13 @@ jobs:
       # provide. Without it they run no tests and add no coverage.
       - name: Install Windows App Runtime
         if: inputs.installWindowsAppRuntime == true
-        uses: glennawatson/actions-common/.github/actions/windows-app-runtime@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/windows-app-runtime@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
         with:
           version: ${{ inputs.windowsAppRuntimeVersion }}
 
       - name: Test
         if: inputs.performTests == true
-        uses: glennawatson/actions-common/.github/actions/dotnet-test@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/dotnet-test@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -229,7 +229,7 @@ jobs:
       - name: SonarCloud end
         # A failed build or test still uploads partial analysis.
         if: always()
-        uses: glennawatson/actions-common/.github/actions/sonarcloud@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/sonarcloud@d1a1652f1d0e4ad7d2f77bda30b58f4b42ab0748 # main
         with:
           mode: end
           project-key: ${{ inputs.sonarProjectKey }}
