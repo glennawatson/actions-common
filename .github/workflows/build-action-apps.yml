@@ -24,4 +24,15 @@ jobs:
           dotnet-version: 11.0.x
 
       - name: Build every action's C# app
-        run: bash .github/scripts/build-action-apps.sh
+        shell: bash
+        run: |
+          failed=()
+          for app in .github/actions/*/*.cs; do
+            echo "::group::$app"
+            dotnet build "$app" || failed+=("$app")
+            echo "::endgroup::"
+          done
+          for app in "${failed[@]}"; do
+            echo "::error file=$app::$app does not build"
+          done
+          test ${#failed[@]} -eq 0
