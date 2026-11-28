@@ -35,14 +35,15 @@
       "labels": ["dependencies", "build-gate"]
     },
     {
-      "description": "Callers run these actions from main, so references to this repository stay on main instead of following a pinned commit.",
-      "matchManagers": ["github-actions"],
-      "matchPackageNames": ["glennawatson/actions-common"],
-      "enabled": false
-    },
-    {
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
+    },
+    {
+      "description": "This repository's own actions are pinned to a main commit. Each bump lands a new main commit, so a weekly schedule stops the bumps chasing each other.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["glennawatson/actions-common"],
+      "groupName": "shared GitHub Actions",
+      "schedule": ["before 6am on monday"]
     },
     {
       "description": "Pinning names the group it pins rather than the generic dependencies topic.",
