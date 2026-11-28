@@ -90,7 +90,7 @@ runs:
     - name: Stamp version with MinVer
       id: minver
       if: inputs.stamp-version == 'true'
-      uses: glennawatson/actions-common/.github/actions/minver@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+      uses: glennawatson/actions-common/.github/actions/minver@main
       with:
         tag-prefix: ${{ inputs.minver-tag-prefix }}
         minimum-major-minor: ${{ inputs.minver-minimum-major-minor }}

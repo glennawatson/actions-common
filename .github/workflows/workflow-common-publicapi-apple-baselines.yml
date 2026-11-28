@@ -45,7 +45,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup .NET Environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
         with:
           src-folder: ${{ inputs.srcFolder }}
           solution-file: ${{ inputs.solutionFile }}
@@ -59,7 +59,7 @@ jobs:
         run: dotnet restore "$SRC_FOLDER/$SOLUTION_FILE"
 
       - name: Regenerate baselines
-        uses: glennawatson/actions-common/.github/actions/publicapi-regenerate@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/publicapi-regenerate@main
         with:
           src-dir: ${{ github.workspace }}/${{ inputs.srcFolder }}
           tfm-filter: ${{ inputs.tfmFilter }}

@@ -47,7 +47,7 @@ jobs:
           path: ./signed
 
       - name: Setup .NET Environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
         with:
           stamp-version: 'false'
 
@@ -63,7 +63,7 @@ jobs:
 
       # Also creates the tag, pinned by --target to the commit the release job built.
       - name: Create GitHub Release
-        uses: glennawatson/actions-common/.github/actions/github-release-create@dcc98b32d2fe9708aa7e6f1d62c6dc8acbf63cc2 # main
+        uses: glennawatson/actions-common/.github/actions/github-release-create@main
         env:
           GH_TOKEN: ${{ github.token }}
         with:

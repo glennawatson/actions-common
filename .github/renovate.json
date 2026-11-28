@@ -39,11 +39,10 @@
       "groupName": "GitHub Actions"
     },
     {
-      "description": "This repository's own actions are pinned to a main commit. Each bump lands a new main commit, so a weekly schedule stops the bumps chasing each other.",
+      "description": "This repository's own actions are referenced @main on purpose, and CodeQL trusts the owner through the actions-trusted-owners model pack.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["glennawatson/actions-common"],
-      "groupName": "shared GitHub Actions",
-      "schedule": ["before 6am on monday"]
+      "enabled": false
     },
     {
       "description": "Pinning names the group it pins rather than the generic dependencies topic.",
