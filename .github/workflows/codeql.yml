@@ -15,6 +15,10 @@ permissions:
   packages: read
   actions: read
 
+concurrency:
+  group: codeql-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   codeql:
     uses: ./.github/workflows/workflow-common-codeql.yml

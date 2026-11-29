@@ -2,6 +2,11 @@ name: Common .NET build and test on one runner
 
 # The same build and test steps as the jobs in workflow-common-setup-and-build.yml, on the runner the caller names. A caller runs it on several
 # runners with a matrix on the job that uses it.
+concurrency:
+  # The runner and solution file keep matrix legs or multiple calls from one caller workflow from cancelling each other.
+  group: common-build-and-test-${{ github.workflow }}-${{ inputs.runner }}-${{ inputs.solutionFile }}-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') }}
+
 on:
   workflow_call:
     inputs:

@@ -185,6 +185,7 @@ jobs:
           minver-default-pre-release-identifiers: ${{ inputs.minverDefaultPreReleaseIdentifiers }}
 
       - name: SonarCloud begin
+        id: sonar-begin
         uses: glennawatson/actions-common/.github/actions/sonarcloud@main
         with:
           mode: begin
@@ -228,7 +229,7 @@ jobs:
 
       - name: SonarCloud end
         # A failed build or test still uploads partial analysis.
-        if: always()
+        if: ${{ !cancelled() && steps.sonar-begin.outcome == 'success' }}
         uses: glennawatson/actions-common/.github/actions/sonarcloud@main
         with:
           mode: end
