@@ -1,7 +1,7 @@
 name: Common GitHub release creation workflow
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   workflow_call:
@@ -38,8 +38,18 @@ on:
 
 jobs:
   create-release:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout shared actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .actions-common
+          persist-credentials: false
+
       - name: Download packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -47,12 +57,12 @@ jobs:
           path: ./signed
 
       - name: Setup .NET Environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
+        uses: ./.actions-common/.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
       - name: Install GitReleaseNoteGenerator
-        run: dotnet tool install -g GitReleaseNoteGenerator
+        run: dotnet tool install -g GitReleaseNoteGenerator --version 5.1.0
 
       - name: Generate release notes
         env:
@@ -63,7 +73,7 @@ jobs:
 
       # Also creates the tag, pinned by --target to the commit the release job built.
       - name: Create GitHub Release
-        uses: glennawatson/actions-common/.github/actions/github-release-create@main
+        uses: ./.actions-common/.github/actions/github-release-create
         env:
           GH_TOKEN: ${{ github.token }}
         with:

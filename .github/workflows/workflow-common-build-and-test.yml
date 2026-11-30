@@ -1,5 +1,8 @@
 name: Common .NET build and test on one runner
 
+permissions:
+  contents: read
+
 # The same build and test steps as the jobs in workflow-common-setup-and-build.yml, on the runner the caller names. A caller runs it on several
 # runners with a matrix on the job that uses it.
 concurrency:
@@ -59,8 +62,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Checkout shared actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .actions-common
+          persist-credentials: false
+
       - name: Setup .NET Environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
+        uses: ./.actions-common/.github/actions/dotnet-environment
         with:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
@@ -68,7 +79,7 @@ jobs:
           minver-tag-prefix: ${{ inputs.minverTagPrefix }}
 
       - name: Build
-        uses: glennawatson/actions-common/.github/actions/dotnet-build@main
+        uses: ./.actions-common/.github/actions/dotnet-build
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -76,7 +87,7 @@ jobs:
           create-packages: 'false'
 
       - name: Test
-        uses: glennawatson/actions-common/.github/actions/dotnet-test@main
+        uses: ./.actions-common/.github/actions/dotnet-test
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}

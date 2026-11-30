@@ -17,9 +17,18 @@ string[] flags = prerelease is "true" ? ["--prerelease"] : [];
 
 string[] assets = Directory.Exists(Program.AssetFolder) ? [.. Directory.GetFiles(Program.AssetFolder, assetGlob).Order(StringComparer.Ordinal)] : [];
 
-return Process.Run(
+if (assets is [])
+{
+    Console.WriteLine("::error::No downloaded files matched the release asset pattern.");
+    return Program.UsageError;
+}
+
+var release = await Process.RunAsync(
     "gh",
-    ["release", "create", tag, "--repo", repository, "--target", target, "--title", title, "--notes-file", "release-notes.md", .. flags, .. assets]).ExitCode;
+    ["release", "create", tag, "--repo", repository, "--target", target, "--title", title, "--notes-file", "release-notes.md", .. flags, .. assets],
+    cancellationToken: CancellationToken.None).ConfigureAwait(false);
+
+return release.ExitCode;
 
 /// <summary>Creates a GitHub release, and its tag, with the matching downloaded files attached.</summary>
 internal static partial class Program
