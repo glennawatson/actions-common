@@ -10,6 +10,10 @@ concurrency:
 on:
   workflow_call:
     inputs:
+      enabled:
+        type: boolean
+        default: true
+        description: Whether to run the build and test job.
       runner:
         required: true
         type: string
@@ -45,6 +49,7 @@ on:
 
 jobs:
   build-and-test:
+    if: ${{ inputs.enabled }}
     runs-on: ${{ inputs.runner }}
     env:
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1

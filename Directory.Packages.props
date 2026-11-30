@@ -9,6 +9,7 @@
     <PackageVersion Include="SecuritySharp.Analyzers" Version="$(RoslynCommonAnalyzersVersion)" />
     <PackageVersion Include="YamlDotNet" Version="18.1.0" />
     <PackageVersion Include="OpenMcdf" Version="3.4.0" />
+    <PackageVersion Include="Microsoft.Build" Version="18.12.2" />
   </ItemGroup>
 
   <Choose>

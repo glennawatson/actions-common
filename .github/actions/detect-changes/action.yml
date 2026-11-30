@@ -1,6 +1,11 @@
 name: Detect Changes
 description: Report whether a push or pull request changes files under .github, outside it, or both; other events report both.
 
+inputs:
+  detect-macos:
+    description: Check whether the changes affect a macOS build.
+    default: 'false'
+
 outputs:
   code:
     description: "'true' when a file outside .github changed."
@@ -8,6 +13,9 @@ outputs:
   workflows:
     description: "'true' when a file under .github changed."
     value: ${{ steps.detect.outputs.workflows }}
+  macos:
+    description: "'true' when macOS detection is enabled and the changes may affect macOS."
+    value: ${{ steps.detect.outputs.macos }}
 
 runs:
   using: composite
@@ -26,7 +34,7 @@ runs:
       id: detect
       shell: bash
       env:
-        EVENT_NAME: ${{ github.event_name }}
         BEFORE: ${{ github.event.before }}
+        DETECT_MACOS: ${{ inputs.detect-macos }}
       working-directory: ${{ runner.temp }}
-      run: dotnet run --file "$GITHUB_ACTION_PATH/detect-changes.cs" -- "$EVENT_NAME" "$BEFORE"
+      run: dotnet run --file "$GITHUB_ACTION_PATH/detect-changes.cs"
