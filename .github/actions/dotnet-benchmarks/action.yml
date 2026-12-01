@@ -36,7 +36,7 @@ runs:
         persist-credentials: false
 
     - name: Setup .NET Environment
-      uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
+      uses: glennawatson/actions-common/.github/actions/dotnet-environment@2125e79bf09dea49223118573fb75c24ea63a507 # main
       with:
         dotnet-versions: ${{ inputs.dotnet-versions }}
         solution-file: ${{ inputs.solution-file }}
