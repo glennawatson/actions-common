@@ -39,12 +39,6 @@
       "groupName": "GitHub Actions"
     },
     {
-      "description": "This repository's own actions are referenced @main on purpose, and CodeQL trusts the owner through the actions-trusted-owners model pack.",
-      "matchManagers": ["github-actions"],
-      "matchPackageNames": ["glennawatson/actions-common"],
-      "enabled": false
-    },
-    {
       "description": "Pinning names the group it pins rather than the generic dependencies topic.",
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["pin", "pinDigest"],

@@ -68,8 +68,6 @@ Each workflow checks out this repository at `job.workflow_sha`, so its internal 
 | --- | --- |
 | [`sonarcloud`](.github/actions/sonarcloud) | Wraps a build and test run with SonarCloud analysis. |
 | [`codecov-upload`](.github/actions/codecov-upload) | Uploads Cobertura reports with Codecov's checksum-verified CLI. |
-| [`codeql-pack-version`](.github/actions/codeql-pack-version) | Sets a CodeQL pack's patch version from its commit count. |
-| [`codeql-pack-publish`](.github/actions/codeql-pack-publish) | Publishes a CodeQL pack. |
 
 ### Benchmarks
 
@@ -114,11 +112,9 @@ The [release train](.github/workflows/release-train.yml) releases dependent repo
 ## How the actions are written
 
 - Logic lives in C# [file-based apps](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps) beside each `action.yml`, run with `dotnet run --file`. Workflow YAML only passes inputs.
-- Every third-party action is pinned to a full commit SHA.
+- Every action is pinned to a full commit SHA, including this repository's own when another repository calls them.
 - Secrets reach actions through environment variables, never command-line arguments.
 - Everything runs on Linux, Windows and macOS runners unless an action says otherwise.
-
-The [CodeQL model pack](codeql/actions-trusted-owners) tells CodeQL's unpinned-action query to trust `glennawatson` actions. Actions from other owners are still reported.
 
 ## Security
 
