@@ -32,12 +32,11 @@ Each workflow calls its internal actions with `$/` self-repository references (`
 
 | Workflow | What it does |
 | --- | --- |
-| [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows and macOS when the change needs them. |
+| [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows and macOS when the change needs them. Runs SonarCloud and Snyk when their tokens are passed. |
 | [`workflow-common-build-and-test.yml`](.github/workflows/workflow-common-build-and-test.yml) | Builds and tests on one runner the caller names, for matrix legs. |
 | [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | CodeQL advanced setup for C# (a solution or file-based apps), JavaScript and TypeScript, and GitHub Actions, with `security-extended` queries. |
 | [`workflow-common-sonarcloud.yml`](.github/workflows/workflow-common-sonarcloud.yml) | Builds and tests inside a SonarCloud scan, including file-based apps. |
 | [`workflow-common-snyk.yml`](.github/workflows/workflow-common-snyk.yml) | Runs the Snyk scans. The shared build calls it when the Snyk secrets are present. |
-| [`workflow-common-snyk-pr-comment.yml`](.github/workflows/workflow-common-snyk-pr-comment.yml) | Posts or updates one pull request comment with the Snyk results. |
 | [`workflow-common-scorecard.yml`](.github/workflows/workflow-common-scorecard.yml) | Runs OpenSSF Scorecard and uploads its results. |
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
 | [`workflow-common-create-release.yml`](.github/workflows/workflow-common-create-release.yml) | Creates a GitHub release. |
@@ -67,19 +66,31 @@ Each workflow calls its internal actions with `$/` self-repository references (`
 | [`resolve-nuget-assets`](.github/actions/resolve-nuget-assets) | Restores the projects Snyk Open Source reads. |
 | [`snyk-pr-comment`](.github/actions/snyk-pr-comment) | Posts the Snyk summary on a pull request. |
 
-### Snyk scans
+### SonarCloud and Snyk in the shared build
 
-The shared build runs Snyk when the caller passes both `SNYK_TOKEN` and `SNYK_ORG_ID` as secrets:
+`workflow-common-setup-and-build.yml` runs SonarCloud when `SONAR_TOKEN` is passed, and Snyk when both `SNYK_TOKEN`
+and `SNYK_ORG_ID` are passed. A missing token skips that scan. On same-repository pull requests, Snyk posts one summary
+comment and updates it on each run, so the build job needs `pull-requests: write`:
 
 ```yaml
-secrets:
-  CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-  SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-  SNYK_ORG_ID: ${{ secrets.SNYK_ORG_ID }}
+  build:
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: write
+    uses: glennawatson/actions-common/.github/workflows/workflow-common-setup-and-build.yml@<sha> # main
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+      SNYK_ORG_ID: ${{ secrets.SNYK_ORG_ID }}
 ```
 
-Without them the Snyk job is skipped. Findings and scan errors are advisory. All Snyk scans skip fork pull requests.
-Same-repository pull requests publish to Snyk under a reference such as `pr-12`, and default-branch runs under the branch name.
+The SonarCloud project key defaults to `<owner>_<repository>` and the organization to the owner. Set `sonarProjectKey`
+or `sonarOrganization` to change them. Both scans run on Ubuntu, Windows or macOS to match the projects' targets.
+
+Snyk findings and scan errors are advisory, and all Snyk scans skip fork pull requests. Same-repository pull requests
+publish to Snyk under a reference such as `pr-12`, and default-branch runs under the branch name.
 
 | Actions variable | What it does |
 | --- | --- |
@@ -89,20 +100,7 @@ Same-repository pull requests publish to Snyk under a reference such as `pr-12`,
 | `SNYK_SECRETS_ENABLED` | Set to `true` once Snyk Secrets is enabled. |
 | `SNYK_IAC_PATH` | The file or folder for Snyk IaC. By default it runs when the checkout has Terraform files. |
 | `SNYK_CONTAINER_DOCKERFILE`, `SNYK_CONTAINER_CONTEXT` | The Dockerfile and build context for Snyk Container. By default it uses a root `Dockerfile`. |
-| `SNYK_RUNS_ON` | The runner for Snyk. By default Apple targets use macOS, Windows targets use Windows, and the rest use Ubuntu. |
 | `SNYK_API` | The API host, if your Snyk instance uses a different one. |
-
-To post the summary on a pull request, set `snykPrComment: true` in the build job's `with:` block and add this job
-with the same `actions-common` SHA:
-
-```yaml
-  snyk-comment:
-    needs: build
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-    permissions:
-      pull-requests: write
-    uses: glennawatson/actions-common/.github/workflows/workflow-common-snyk-pr-comment.yml@<sha> # main
-```
 
 ### Versioning and release
 
