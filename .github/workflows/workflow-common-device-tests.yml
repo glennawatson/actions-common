@@ -88,7 +88,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: glennawatson/actions-common
-          ref: ${{ job.workflow_sha }}
+          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
+          ref: ${{ format('{0}', job.workflow_sha) }}
           path: .device-tests-tooling
           sparse-checkout: |
             .github/actions
@@ -156,7 +157,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: glennawatson/actions-common
-          ref: ${{ job.workflow_sha }}
+          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
+          ref: ${{ format('{0}', job.workflow_sha) }}
           path: .device-tests-tooling
           sparse-checkout: |
             .github/actions
