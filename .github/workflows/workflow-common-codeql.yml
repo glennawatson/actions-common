@@ -38,7 +38,12 @@ on:
       analyzeCSharp:
         type: boolean
         default: true
-        description: 'Run CodeQL C# analysis with manual build'
+        description: 'Run CodeQL C# analysis'
+
+      csharpBuildMode:
+        type: string
+        default: 'manual'
+        description: 'CodeQL build mode for C#: manual builds the solution; none analyses the source without building, for repositories with no solution, such as ones holding only file-based apps.'
 
       csharpRunsOn:
         type: string
@@ -96,10 +101,11 @@ jobs:
       uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
       with:
         languages: csharp
-        build-mode: manual
+        build-mode: ${{ inputs.csharpBuildMode }}
         queries: security-extended
 
     - name: Build
+      if: inputs.csharpBuildMode == 'manual'
       uses: ./.actions-common/.github/actions/dotnet-build
       with:
         configuration: ${{ inputs.configuration }}
