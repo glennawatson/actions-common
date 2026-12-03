@@ -30,6 +30,10 @@ inputs:
     description: 'Optional suffix for the coverage and diagnostic artifact names, so a second test job on the same OS does not collide (e.g. "-msbuild").'
     required: false
     default: ''
+  upload-test-artifacts:
+    description: 'Upload coverage, TUnit HTML reports and any enabled diagnostic logs or crash dumps. Set to false when coverage is consumed locally.'
+    required: false
+    default: 'true'
   collect-crash-dumps:
     description: 'Write a dump when a test host crashes and upload it as an artifact. Every test project must reference Microsoft.Testing.Extensions.CrashDump at the version of Microsoft.Testing.Platform it runs on.'
     required: false
@@ -39,6 +43,7 @@ runs:
   using: composite
   steps:
     - name: Expose GitHub Actions runtime for TUnit HTML report upload
+      if: inputs.upload-test-artifacts == 'true'
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
       with:
         script: |
@@ -55,10 +60,12 @@ runs:
         TEST_TIMEOUT: ${{ inputs.test-timeout }}
         TEST_PROJECTS: ${{ inputs.test-projects }}
         COLLECT_CRASH_DUMPS: ${{ inputs.collect-crash-dumps }}
+        TUNIT_DISABLE_ARTIFACT_UPLOAD: ${{ inputs.upload-test-artifacts != 'true' && 'true' || env.TUNIT_DISABLE_ARTIFACT_UPLOAD }}
       working-directory: ${{ runner.temp }}
       run: dotnet run --file "$GITHUB_ACTION_PATH/dotnet-test.cs" -- "$SRC_FOLDER" "$SOLUTION_FILE" "$CONFIGURATION" "$DETAILED_LOGGING" "$TEST_TIMEOUT" "$TEST_PROJECTS" "$COLLECT_CRASH_DUMPS"
 
     - name: Upload per-OS coverage reports as build artifacts
+      if: inputs.upload-test-artifacts == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: tmp-coverage-${{ runner.os }}${{ inputs.artifact-suffix }}
@@ -70,7 +77,7 @@ runs:
         retention-days: 3
 
     - name: Upload MTP diagnostic logs
-      if: always() && inputs.enable-detailed-test-logging == 'true'
+      if: always() && inputs.upload-test-artifacts == 'true' && inputs.enable-detailed-test-logging == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: mtp-diagnostic-logs-${{ runner.os }}${{ inputs.artifact-suffix }}
@@ -81,7 +88,7 @@ runs:
         retention-days: 7
 
     - name: Upload test host crash dumps
-      if: always() && inputs.collect-crash-dumps == 'true'
+      if: always() && inputs.upload-test-artifacts == 'true' && inputs.collect-crash-dumps == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: crash-dumps-${{ runner.os }}${{ inputs.artifact-suffix }}

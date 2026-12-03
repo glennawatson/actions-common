@@ -69,7 +69,7 @@ Each workflow calls its internal actions with `$/` self-repository references (`
 and `SNYK_ORG_ID` are passed. A missing token skips that scan. SonarCloud runs on every change, including one that
 only touches `.github`, because it also analyses the GitHub Actions workflows, scripts, stylesheets and other files. Snyk
 skips changes that only touch `.github`. On same-repository pull requests, Snyk posts one summary
-comment and updates it on each run, so the build job needs `pull-requests: write`:
+comment when its scans finish, without waiting for the build or tests. The calling job needs `pull-requests: write`:
 
 ```yaml
   build:
@@ -88,7 +88,10 @@ comment and updates it on each run, so the build job needs `pull-requests: write
 The SonarCloud project key defaults to `<owner>_<repository>` and the organization to the owner. Set `sonarProjectKey`
 or `sonarOrganization` to change them, `sonarExclusions`, `sonarCoverageExclusions`, `sonarCpdExclusions` or `sonarTestExclusions` to skip files, and
 `sonarExtraBeginArgs` for other scanner settings. Every analysis ignores S8969, S2589 and S3267, which flag code that
-another target framework needs. List any other rules to ignore in `sonarIgnoreRules`. Both scans run on Ubuntu, Windows or macOS to match the projects' targets.
+another target framework needs. List any other rules to ignore in `sonarIgnoreRules`. SonarCloud reads coverage locally
+without uploading a second set of test artifacts. Both scans run on Ubuntu, Windows or macOS to match the projects'
+targets. The Snyk workflow uses a separate Ubuntu job for the container scan only if the analysis runner is Windows or
+macOS and a Dockerfile is present or configured.
 
 Snyk findings and scan errors are advisory, and all Snyk scans skip fork pull requests. Same-repository pull requests
 publish to Snyk under a reference such as `pr-12`, and default-branch runs under the branch name.
