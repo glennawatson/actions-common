@@ -1,0 +1,101 @@
+name: Verify actions test
+
+# Temporary: exercises the C# verify actions against real packages before #15 merges. Remove before merging.
+
+on:
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    name: deb-verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download a package
+        working-directory: ${{ runner.temp }}
+        run: |
+          apt-get download tree
+          mv tree_*.deb tree.deb
+
+      - name: Verify the package
+        uses: $/.github/actions/deb-verify
+        with:
+          package: ${{ runner.temp }}/tree.deb
+          name: tree
+          expect-files: |
+            /usr/bin/tree
+          smoke-command: tree --version
+
+  rpm:
+    name: rpm-verify
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Download a package
+        working-directory: /tmp
+        run: |
+          dnf download tree
+          mv tree-*.rpm tree.rpm
+
+      - name: Verify the package
+        uses: $/.github/actions/rpm-verify
+        with:
+          package: /tmp/tree.rpm
+          name: tree
+          expect-files: |
+            /usr/bin/tree
+          smoke-command: tree --version
+
+  msi:
+    name: msi-verify
+    runs-on: windows-latest
+    steps:
+      - name: Download a package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download 26.06 --repo ip7z/7zip --pattern 7z2606-x64.msi --dir "$RUNNER_TEMP"
+        shell: bash
+
+      - name: Verify the package
+        uses: $/.github/actions/msi-verify
+        with:
+          package: ${{ runner.temp }}/7z2606-x64.msi
+          expect-files: |
+            %ProgramFiles%\7-Zip\7z.exe
+          smoke-command: '& "$env:ProgramFiles\7-Zip\7z.exe" i'
+
+  dmg:
+    name: dmg-verify
+    runs-on: macos-latest
+    steps:
+      - name: Build an image
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p image/Fake.app/Contents/MacOS
+          printf '#!/bin/sh\necho fake\n' > image/Fake.app/Contents/MacOS/Fake
+          chmod +x image/Fake.app/Contents/MacOS/Fake
+          hdiutil create -volname Fake -srcfolder image -ov -format UDZO fake.dmg
+
+      - name: Verify the image
+        uses: $/.github/actions/dmg-verify
+        with:
+          package: ${{ runner.temp }}/fake.dmg
+          app: Fake.app
+          smoke-command: '"$APP_PATH/Contents/MacOS/Fake"'
+
+  windows-app-runtime:
+    name: windows-app-runtime
+    runs-on: windows-latest
+    steps:
+      - name: Setup .NET
+        uses: $/.github/actions/dotnet-environment
+        with:
+          stamp-version: 'false'
+
+      - name: Install the runtime
+        uses: $/.github/actions/windows-app-runtime
+        with:
+          version: '2.5'
