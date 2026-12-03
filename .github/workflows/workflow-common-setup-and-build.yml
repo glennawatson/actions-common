@@ -129,6 +129,11 @@ on:
         default: ''
         description: 'Comma-separated globs for sonar.test.exclusions. Empty = flag omitted.'
 
+      sonarIgnoreRules:
+        type: string
+        default: ''
+        description: 'Extra Sonar rule keys to ignore in every C# file, one per line. S8969, S2589 and S3267 are always ignored.'
+
       sonarExtraBeginArgs:
         type: string
         default: ''
@@ -235,6 +240,7 @@ jobs:
           coverage-exclusions: ${{ inputs.sonarCoverageExclusions }}
           cpd-exclusions: ${{ inputs.sonarCpdExclusions }}
           test-exclusions: ${{ inputs.sonarTestExclusions }}
+          ignore-rules: ${{ inputs.sonarIgnoreRules }}
           working-directory: ${{ inputs.srcFolder }}
 
       - name: Build
