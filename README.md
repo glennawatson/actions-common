@@ -84,7 +84,8 @@ comment and updates it on each run, so the build job needs `pull-requests: write
 ```
 
 The SonarCloud project key defaults to `<owner>_<repository>` and the organization to the owner. Set `sonarProjectKey`
-or `sonarOrganization` to change them, and `sonarExclusions` or `sonarCoverageExclusions` to skip files. Both scans run on Ubuntu, Windows or macOS to match the projects' targets.
+or `sonarOrganization` to change them, `sonarExclusions`, `sonarCoverageExclusions`, `sonarCpdExclusions` or `sonarTestExclusions` to skip files, and
+`sonarExtraBeginArgs` for other scanner settings such as rule ignores. Both scans run on Ubuntu, Windows or macOS to match the projects' targets.
 
 Snyk findings and scan errors are advisory, and all Snyk scans skip fork pull requests. Same-repository pull requests
 publish to Snyk under a reference such as `pr-12`, and default-branch runs under the branch name.
