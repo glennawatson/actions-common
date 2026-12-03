@@ -13,11 +13,13 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   publish:
     name: Publish pack
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -29,18 +31,18 @@ jobs:
           fetch-depth: 0
 
       - name: Setup .NET Environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
+        uses: ./.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
       - name: Install the CodeQL CLI
         shell: bash
         run: |
-          gh extension install github/gh-codeql
-          gh codeql set-version latest
+          gh extension install github/gh-codeql --pin a6311fd2f257d5c8bf11b1d4a8702492f7c9f556
+          gh codeql set-version v2.27.6
 
       - name: Stamp pack version
-        uses: glennawatson/actions-common/.github/actions/codeql-pack-version@main
+        uses: ./.github/actions/codeql-pack-version
         with:
           pack-dir: ${{ env.PACK_DIR }}
 
@@ -48,6 +50,6 @@ jobs:
         run: gh codeql pack install "$PACK_DIR"
 
       - name: Publish pack
-        uses: glennawatson/actions-common/.github/actions/codeql-pack-publish@main
+        uses: ./.github/actions/codeql-pack-publish
         with:
           pack-dir: ${{ env.PACK_DIR }}

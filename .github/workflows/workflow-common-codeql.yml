@@ -1,10 +1,7 @@
 name: Common CodeQL Analysis
 
 permissions:
-  security-events: write
   contents: read
-  packages: read
-  actions: read
 
 concurrency:
   group: common-codeql-${{ github.workflow }}-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
@@ -66,14 +63,34 @@ jobs:
       code: ${{ steps.changes.outputs.code }}
       workflows: ${{ steps.changes.outputs.workflows }}
     steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        fetch-depth: 2
+
+    - name: Checkout shared actions
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        repository: ${{ job.workflow_repository }}
+        ref: ${{ job.workflow_sha }}
+        path: .actions-common
+        persist-credentials: false
+
     - name: Detect changed areas
       id: changes
-      uses: glennawatson/actions-common/.github/actions/detect-changes@main
+      uses: ./.actions-common/.github/actions/detect-changes
+      with:
+        checkout: 'false'
 
   # Code is analysed when code changes and GitHub Actions when .github changes. A skipped job still passes a
   # required check.
   analyze-csharp:
     name: Analyze C#
+    permissions:
+      contents: read
+      packages: read
+      actions: read
+      security-events: write
     needs: changes
     if: ${{ !cancelled() && inputs.analyzeCSharp && needs.changes.outputs.code != 'false' }}
     runs-on: ${{ inputs.csharpRunsOn }}
@@ -86,8 +103,16 @@ jobs:
       with:
         fetch-depth: 0
 
+    - name: Checkout shared actions
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        repository: ${{ job.workflow_repository }}
+        ref: ${{ job.workflow_sha }}
+        path: .actions-common
+        persist-credentials: false
+
     - name: Setup .NET Environment
-      uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
+      uses: ./.actions-common/.github/actions/dotnet-environment
       with:
         dotnet-versions: ${{ inputs.dotnetVersions }}
         src-folder: ${{ inputs.srcFolder }}
@@ -102,7 +127,7 @@ jobs:
         queries: security-extended
 
     - name: Build
-      uses: glennawatson/actions-common/.github/actions/dotnet-build@main
+      uses: ./.actions-common/.github/actions/dotnet-build
       with:
         configuration: ${{ inputs.configuration }}
         src-folder: ${{ inputs.srcFolder }}
@@ -116,6 +141,11 @@ jobs:
 
   analyze-actions:
     name: Analyze GitHub Actions
+    permissions:
+      contents: read
+      packages: read
+      actions: read
+      security-events: write
     needs: changes
     if: ${{ !cancelled() && inputs.analyzeActions && needs.changes.outputs.workflows != 'false' }}
     runs-on: ubuntu-latest
@@ -139,6 +169,11 @@ jobs:
 
   analyze-javascript:
     name: Analyze JavaScript
+    permissions:
+      contents: read
+      packages: read
+      actions: read
+      security-events: write
     needs: changes
     if: ${{ !cancelled() && inputs.analyzeJavaScript && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest

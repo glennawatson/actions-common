@@ -1,7 +1,7 @@
 name: Common .NET build and release workflow (unsigned)
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   workflow_call:
@@ -51,9 +51,17 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Checkout shared actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .actions-common
+          persist-credentials: false
+
       - name: Setup .NET Environment
         id: environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
+        uses: ./.actions-common/.github/actions/dotnet-environment
         with:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
@@ -62,7 +70,7 @@ jobs:
 
       - name: Build (dotnet)
         if: inputs.useUNO == false
-        uses: glennawatson/actions-common/.github/actions/dotnet-build@main
+        uses: ./.actions-common/.github/actions/dotnet-build
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -71,7 +79,7 @@ jobs:
 
       - name: Build (UNO)
         if: inputs.useUNO == true
-        uses: glennawatson/actions-common/.github/actions/dotnet-build-uno@main
+        uses: ./.actions-common/.github/actions/dotnet-build-uno
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
