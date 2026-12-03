@@ -104,6 +104,11 @@ jobs:
         languages: csharp
         build-mode: manual
         queries: security-extended
+        # The shared actions checkout sits inside the caller's workspace. Ignoring it keeps its C# out of the
+        # caller's scanned-file count and alerts; the shared actions are scanned in their own repository.
+        config: |
+          paths-ignore:
+            - .actions-common
 
     # CodeQL's buildless C# mode skips hidden folders such as .github, so file-based apps are built and traced instead.
     - name: Build file-based apps
