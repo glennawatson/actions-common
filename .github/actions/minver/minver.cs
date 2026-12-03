@@ -35,7 +35,7 @@ internal static partial class Program
         if (versionOverride is not "")
         {
             semVer2 = versionOverride;
-            Console.WriteLine($"Version override supplied; skipping MinVer git walk. Using: {semVer2}");
+            Console.WriteLine($"::notice::Version override supplied; skipping MinVer git walk. Using: {semVer2}");
         }
         else
         {
@@ -50,6 +50,7 @@ internal static partial class Program
             Console.Error.Write(minver.StandardError);
             if (minver is not { ExitStatus.ExitCode: 0, StandardOutput: var output })
             {
+                Console.WriteLine($"::error::MinVer failed with exit code {minver.ExitStatus.ExitCode}.");
                 return minver.ExitStatus.ExitCode;
             }
 

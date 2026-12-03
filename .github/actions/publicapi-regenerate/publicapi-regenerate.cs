@@ -58,29 +58,34 @@ foreach (var (project, tfm) in pairs)
         continue;
     }
 
-    failures.Add($"{name} {tfm} (exit {code}, baseline {(wrote ? "written" : "empty or missing")})");
-    if (failures.Count >= Program.MaximumFailures)
-    {
-        Console.WriteLine($"giving up after {Program.MaximumFailures} failures");
-        return 1;
-    }
-
+    var failure = $"{name} {tfm} (exit {code}, baseline {(wrote ? "written" : "empty or missing")})";
+    failures.Add(failure);
+    Console.WriteLine($"::group::Output for {name} {tfm}");
     foreach (var line in Program.Tail(output))
     {
-        Console.WriteLine($"    {line}");
+        Console.WriteLine(line);
     }
+
+    Console.WriteLine("::endgroup::");
+    Console.WriteLine($"::error::Baseline regeneration failed for {failure}.");
+    if (failures.Count < Program.MaximumFailures)
+    {
+        continue;
+    }
+
+    Console.WriteLine($"::error::Stopped after {Program.MaximumFailures} failures.");
+    return 1;
 }
 
-Console.WriteLine();
-
-Console.WriteLine(failures is [] ? $"ALL {pairs.Count} BASELINES REGENERATED" : $"FAILED {failures.Count} of {pairs.Count}:");
-
-foreach (var failure in failures)
+if (failures is not [])
 {
-    Console.WriteLine($"  {failure}");
+    Console.WriteLine($"::error::Failed to regenerate {failures.Count} of {pairs.Count} baselines: {string.Join("; ", failures)}");
+    return 1;
 }
 
-return failures is [] ? 0 : 1;
+Console.WriteLine($"Regenerated all {pairs.Count} baselines.");
+
+return 0;
 
 /// <summary>Regenerates the PublicApiSharp baselines with the PAS0001 code fix.</summary>
 internal static partial class Program
@@ -151,7 +156,7 @@ internal static partial class Program
             var (output, code) = Run(["msbuild", project, "-getProperty:TargetFrameworks", "-nologo"], srcDir);
             if (code != 0)
             {
-                Console.WriteLine($"!! could not evaluate {Path.GetFileName(project)}: {output.Trim()}");
+                Console.WriteLine($"::warning file={project}::Skipped {Path.GetFileName(project)}: MSBuild could not read its target frameworks. {output.Trim()}");
                 continue;
             }
 

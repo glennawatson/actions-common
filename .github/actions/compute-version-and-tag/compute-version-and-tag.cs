@@ -33,7 +33,7 @@ internal static partial class Program
 
         if (bump is "")
         {
-            Console.WriteLine("No bump requested; skipping version/tag computation (CI pre-release path).");
+            Console.WriteLine("::notice::No bump requested; skipping version/tag computation (CI pre-release path).");
             return 0;
         }
 
@@ -47,7 +47,7 @@ internal static partial class Program
         var latest = LatestRelease(tagPrefix);
         if (latest is null)
         {
-            Console.WriteLine($"No RTM tag ({tagPrefix}X.Y.Z) found in history; seeding first release from 0.0.0.");
+            Console.WriteLine($"::notice::No RTM tag ({tagPrefix}X.Y.Z) found in history; seeding first release from 0.0.0.");
         }
 
         var last = latest ?? new Version(0, 0, 0);
@@ -118,7 +118,7 @@ internal static partial class Program
         }
         else
         {
-            Console.WriteLine($"push-tag=false: computed {tag} but not creating it now (deferred, e.g. to GitHub release creation).");
+            Console.WriteLine($"::notice::push-tag=false: computed {tag} but not creating it now (deferred, e.g. to GitHub release creation).");
         }
     }
 
@@ -190,6 +190,7 @@ internal static partial class Program
         Console.Error.Write(result.StandardError);
         if (result is not { ExitStatus.ExitCode: 0 })
         {
+            Console.WriteLine($"::error::git {string.Join(' ', arguments)} failed with exit code {result.ExitStatus.ExitCode}.");
             Exit(result.ExitStatus.ExitCode);
         }
 

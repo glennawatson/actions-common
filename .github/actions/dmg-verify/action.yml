@@ -20,43 +20,18 @@ inputs:
 runs:
   using: composite
   steps:
+    # Verify jobs often skip .NET setup, and the check runs as a C# app.
+    - name: Setup .NET
+      uses: $/.github/actions/dotnet-environment
+      with:
+        stamp-version: 'false'
+
     - name: Verify the image
       shell: bash
       env:
         DMG_PACKAGE: ${{ inputs.package }}
-      run: hdiutil verify "$DMG_PACKAGE"
-
-    - name: Mount the image
-      id: attach
-      shell: bash
-      env:
-        DMG_PACKAGE: ${{ inputs.package }}
-      run: |
-        mkdir -p "$RUNNER_TEMP/dmg-verify"
-        hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$RUNNER_TEMP/dmg-verify" "$DMG_PACKAGE"
-
-    - name: Check the app
-      shell: bash
-      env:
         DMG_APP: ${{ inputs.app }}
-      run: ls -d "$RUNNER_TEMP/dmg-verify/$DMG_APP"
-
-    - name: Check the signature
-      if: inputs.signed == 'true'
-      shell: bash
-      env:
-        DMG_APP: ${{ inputs.app }}
-      run: codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/dmg-verify/$DMG_APP"
-
-    - name: Run the smoke command
-      if: inputs.smoke-command != ''
-      shell: bash
-      env:
-        APP_PATH: ${{ runner.temp }}/dmg-verify/${{ inputs.app }}
+        DMG_SIGNED: ${{ inputs.signed }}
         DMG_SMOKE: ${{ inputs.smoke-command }}
-      run: bash -euo pipefail -c "$DMG_SMOKE"
-
-    - name: Detach the image
-      if: always() && steps.attach.outcome == 'success'
-      shell: bash
-      run: hdiutil detach "$RUNNER_TEMP/dmg-verify"
+      working-directory: ${{ runner.temp }}
+      run: dotnet run --file "$GITHUB_ACTION_PATH/dmg-verify.cs" -- "$DMG_PACKAGE" "$DMG_APP" "$DMG_SIGNED" "$DMG_SMOKE"
