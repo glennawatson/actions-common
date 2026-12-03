@@ -136,6 +136,7 @@ with the same `actions-common` SHA:
 | Linux `.deb` | [`deb-build`](.github/actions/deb-build) | [`deb-verify`](.github/actions/deb-verify) |
 | Linux `.rpm` | [`rpm-build`](.github/actions/rpm-build) | [`rpm-verify`](.github/actions/rpm-verify) |
 | Linux AppImage | [`appimage-build`](.github/actions/appimage-build) | [`appimage-verify`](.github/actions/appimage-verify) |
+| Arch Linux AUR | [`aur-build`](.github/actions/aur-build) | |
 | `.zip` | [`zip-build`](.github/actions/zip-build) | |
 
 ## How the actions are written
