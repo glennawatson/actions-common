@@ -92,11 +92,11 @@ runs:
       working-directory: ${{ runner.temp }}
       run: dotnet run --file "$GITHUB_ACTION_PATH/sonarcloud.cs" -- begin "$WORKING_DIRECTORY" "$PROJECT_KEY" "$ORGANIZATION" "$HOST_URL" "$VERSION" "$COVERAGE_GLOB" "$EXTRA_BEGIN_ARGS" "$EXCLUSIONS" "$COVERAGE_EXCLUSIONS" "$CPD_EXCLUSIONS" "$TEST_EXCLUSIONS"
 
+    # The script also lets the scanner analyze file-based apps (dotnet run app.cs); see CreateFileBasedAppProjectStandIns.
     - name: SonarScanner end
       if: inputs.mode == 'end'
       shell: bash
-      working-directory: ${{ inputs.working-directory }}
       env:
-        # Same Git Bash path rewriting as the begin step.
-        MSYS2_ARG_CONV_EXCL: '*'
-      run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      working-directory: ${{ runner.temp }}
+      run: dotnet run --file "$GITHUB_ACTION_PATH/sonarcloud.cs" -- end "$WORKING_DIRECTORY"

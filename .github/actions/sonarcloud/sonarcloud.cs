@@ -3,11 +3,12 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using System.Xml.Linq;
 using static System.Environment;
 
 return Program.Run(args);
 
-/// <summary>Checks the SonarCloud token and starts a SonarScanner for .NET analysis with the action's settings.</summary>
+/// <summary>Checks the SonarCloud token and runs the begin and end steps of a SonarScanner for .NET analysis.</summary>
 internal static partial class Program
 {
     /// <summary>The exit code for missing arguments.</summary>
@@ -16,8 +17,17 @@ internal static partial class Program
     /// <summary>The exit code when SONAR_TOKEN is not set.</summary>
     private const int MissingToken = 1;
 
-    /// <summary>Runs the validate or begin command.</summary>
-    /// <param name="args">validate, or begin followed by the eleven begin arguments.</param>
+    /// <summary>The environment variable the caller maps the SonarCloud token into.</summary>
+    private const string TokenVariable = "SONAR_TOKEN";
+
+    /// <summary>The suffix the .NET SDK adds to a file-based app's path to name its in-memory project.</summary>
+    private const string FileBasedAppProjectSuffix = ".csproj";
+
+    /// <summary>The XML namespace of the scanner's ProjectInfo.xml files.</summary>
+    private static readonly XNamespace ProjectInfoNamespace = "http://www.sonarsource.com/msbuild/integration/2015/1";
+
+    /// <summary>Runs the validate, begin or end command.</summary>
+    /// <param name="args">validate; begin followed by the eleven begin arguments; or end followed by the working directory.</param>
     /// <returns>The process exit code.</returns>
     internal static int Run(string[] args)
     {
@@ -26,13 +36,18 @@ internal static partial class Program
             return Validate();
         }
 
+        if (args is ["end", var endWorkingDirectory])
+        {
+            return End(endWorkingDirectory);
+        }
+
         if (args is not
             [
                 "begin", var workingDirectory, var projectKey, var organization, var hostUrl, var version, var coverageGlob,
                 var extraBeginArgs, var exclusions, var coverageExclusions, var cpdExclusions, var testExclusions,
             ])
         {
-            Console.WriteLine("::error::Expected validate, or begin and the eleven SonarScanner begin arguments.");
+            Console.WriteLine("::error::Expected validate, begin and the eleven SonarScanner begin arguments, or end and the working directory.");
             return UsageError;
         }
 
@@ -45,7 +60,7 @@ internal static partial class Program
                 $"/k:{projectKey}",
                 .. Switch("/o:", organization),
                 $"/d:sonar.host.url={hostUrl}",
-                $"/d:sonar.token={GetEnvironmentVariable("SONAR_TOKEN")}",
+                $"/d:sonar.token={GetEnvironmentVariable(TokenVariable)}",
                 "/d:sonar.scanner.skipJreProvisioning=true",
                 $"/d:sonar.cs.cobertura.reportsPaths={coverageGlob}",
                 "/d:sonar.issue.ignore.multicriteria=s8969",
@@ -58,6 +73,62 @@ internal static partial class Program
                 .. Switch("/v:", version),
                 .. extraBeginArgs.Split(' ', StringSplitOptions.RemoveEmptyEntries),
             ])).ExitCode;
+    }
+
+    /// <summary>Finishes the analysis and uploads it to SonarCloud.</summary>
+    /// <param name="workingDirectory">The folder begin ran in, relative to GITHUB_WORKSPACE.</param>
+    /// <returns>The scanner's exit code.</returns>
+    private static int End(string workingDirectory)
+    {
+        Directory.SetCurrentDirectory(Path.Combine(GetEnvironmentVariable("GITHUB_WORKSPACE")!, workingDirectory));
+
+        var standIns = CreateFileBasedAppProjectStandIns();
+        try
+        {
+            return Process.Run("dotnet", ["sonarscanner", "end", $"/d:sonar.token={GetEnvironmentVariable(TokenVariable)}"]).ExitCode;
+        }
+        finally
+        {
+            foreach (var standIn in standIns)
+            {
+                File.Delete(standIn);
+            }
+        }
+    }
+
+    /// <summary>Creates an empty file at the project path of each file-based app the build recorded.</summary>
+    /// <returns>The files created, for removal after the scan.</returns>
+    /// <remarks>
+    /// The scanner drops any project whose project file is not on disk. A file-based app (dotnet run app.cs) builds an
+    /// in-memory project named app.cs.csproj that never exists, so its C# would never be analyzed. The scanner only checks
+    /// that the file exists; the sources and results come from the build's own analysis output.
+    /// </remarks>
+    private static List<string> CreateFileBasedAppProjectStandIns()
+    {
+        var created = new List<string>();
+        var outputDirectory = Path.Combine(".sonarqube", "out");
+        if (!Directory.Exists(outputDirectory))
+        {
+            return created;
+        }
+
+        foreach (var projectInfo in Directory.EnumerateFiles(outputDirectory, "ProjectInfo.xml", SearchOption.AllDirectories))
+        {
+            var projectPath = XDocument.Load(projectInfo).Root?.Element(ProjectInfoNamespace + "FullPath")?.Value;
+            if (projectPath is null
+                || !projectPath.EndsWith($".cs{FileBasedAppProjectSuffix}", StringComparison.OrdinalIgnoreCase)
+                || File.Exists(projectPath)
+                || !File.Exists(projectPath[..^FileBasedAppProjectSuffix.Length]))
+            {
+                continue;
+            }
+
+            File.WriteAllBytes(projectPath, []);
+            created.Add(projectPath);
+            Console.WriteLine($"File-based app {projectPath[..^FileBasedAppProjectSuffix.Length]}: created an empty {Path.GetFileName(projectPath)} so the scanner analyzes it.");
+        }
+
+        return created;
     }
 
     /// <summary>Applies extra property values over defaults without repeating scanner switches.</summary>
@@ -87,7 +158,7 @@ internal static partial class Program
     /// <returns>Zero when the token is set.</returns>
     private static int Validate()
     {
-        if (GetEnvironmentVariable("SONAR_TOKEN") is { Length: > 0 })
+        if (GetEnvironmentVariable(TokenVariable) is { Length: > 0 })
         {
             return 0;
         }
