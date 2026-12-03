@@ -452,38 +452,29 @@ jobs:
         with:
           coverage-folder: .collect
 
+  # On an Ubuntu analysis runner the Snyk job runs every scan, so the comment posts as
+  # soon as it finishes instead of waiting for the build.
   snyk-comment:
+    name: Snyk pull request comment
+    needs: [changes, snyk]
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.snyk-configured == 'true' && github.event_name == 'pull_request' &&
+      startsWith(needs.changes.outputs.analysis-runner, 'ubuntu-') }}
+    permissions:
+      pull-requests: write
+    uses: $/.github/workflows/workflow-common-snyk-pr-comment.yml
+    with:
+      runsOn: ${{ needs.changes.outputs.analysis-runner }}
+
+  # On any other analysis runner, build-unix runs the container scan, so the comment waits for it.
+  snyk-comment-after-build:
     name: Snyk pull request comment
     needs: [changes, snyk, build-unix]
     if: >-
       ${{ !cancelled() && needs.changes.outputs.snyk-configured == 'true' && github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ${{ needs.changes.outputs.analysis-runner }}
+      !startsWith(needs.changes.outputs.analysis-runner, 'ubuntu-') }}
     permissions:
       pull-requests: write
-    concurrency:
-      group: snyk-pr-comment-${{ github.event.pull_request.number }}
-      cancel-in-progress: false
-    steps:
-      - name: Download scan summaries
-        id: reports
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: snyk-pr-report-*
-          path: ${{ runner.temp }}/snyk-pr-comments
-
-      - name: Setup .NET Environment
-        id: environment
-        if: steps.reports.outcome == 'success'
-        continue-on-error: true
-        uses: $/.github/actions/dotnet-environment
-        with:
-          stamp-version: 'false'
-
-      - name: Post or edit the Snyk summary
-        if: steps.environment.outcome == 'success'
-        continue-on-error: true
-        uses: $/.github/actions/snyk-pr-comment
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+    uses: $/.github/workflows/workflow-common-snyk-pr-comment.yml
+    with:
+      runsOn: ${{ needs.changes.outputs.analysis-runner }}
