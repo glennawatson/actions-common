@@ -66,7 +66,9 @@ Each workflow calls its internal actions with `$/` self-repository references (`
 ### SonarCloud and Snyk in the shared build
 
 `workflow-common-setup-and-build.yml` runs SonarCloud when `SONAR_TOKEN` is passed, and Snyk when both `SNYK_TOKEN`
-and `SNYK_ORG_ID` are passed. A missing token skips that scan. On same-repository pull requests, Snyk posts one summary
+and `SNYK_ORG_ID` are passed. A missing token skips that scan. SonarCloud runs on every change, including one that
+only touches `.github`, because it also analyses the GitHub Actions workflows, scripts, stylesheets and other files. Snyk
+skips changes that only touch `.github`. On same-repository pull requests, Snyk posts one summary
 comment and updates it on each run, so the build job needs `pull-requests: write`:
 
 ```yaml

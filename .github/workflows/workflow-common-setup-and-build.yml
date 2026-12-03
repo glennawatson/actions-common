@@ -202,7 +202,9 @@ jobs:
   sonarcloud:
     name: SonarCloud
     needs: changes
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.code != 'false' && needs.changes.outputs.sonar-configured == 'true' }}
+    # Runs even when only .github changed: SonarCloud also analyses the workflows, and repositories that require its
+    # check would otherwise block a workflow-only pull request.
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.sonar-configured == 'true' }}
     runs-on: ${{ needs.changes.outputs.analysis-runner }}
     env:
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
