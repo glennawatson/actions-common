@@ -44,14 +44,15 @@ on:
       includeMacOS:
         type: boolean
         default: false
-        description: 'Also publish and run the osx-arm64 native executable on macOS'
+        description: 'Force an osx-arm64 smoke test. macOS is detected automatically by default.'
 
 jobs:
+  # Other events have no comparison, so detect-changes reports code changes and scans every project for macOS.
   changes:
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      macos: ${{ steps.changes.outputs.macos }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -80,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rid: ${{ fromJSON(inputs.includeMacOS && '["win-x64","linux-x64","osx-arm64"]' || '["win-x64","linux-x64"]') }}
+        rid: ${{ fromJSON((needs.changes.outputs.macos == 'true' || inputs.includeMacOS) && '["win-x64","linux-x64","osx-arm64"]' || '["win-x64","linux-x64"]') }}
     env:
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
     steps:
