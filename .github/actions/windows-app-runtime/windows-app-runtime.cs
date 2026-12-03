@@ -50,8 +50,8 @@ internal static partial class Program
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(TimeoutMinutes));
-        var packageName = PackagePrefix + version;
-        if (await IsRegisteredAsync(packageName, timeout.Token).ConfigureAwait(false))
+        var requested = Version.Parse(version);
+        if (await IsRegisteredAsync(requested, timeout.Token).ConfigureAwait(false))
         {
             Console.WriteLine($"Windows App Runtime {version} is already registered.");
             return 0;
@@ -70,7 +70,7 @@ internal static partial class Program
         }
 
         await ListRuntimesAsync(timeout.Token).ConfigureAwait(false);
-        if (!await IsRegisteredAsync(packageName, timeout.Token).ConfigureAwait(false))
+        if (!await IsRegisteredAsync(requested, timeout.Token).ConfigureAwait(false))
         {
             Console.WriteLine($"::error::Windows App Runtime {version} install reported success but no runtime package is registered.");
             return InstallFailed;
@@ -79,18 +79,48 @@ internal static partial class Program
         return 0;
     }
 
-    /// <summary>Checks whether a package with the given name is registered.</summary>
-    /// <param name="packageName">The package name.</param>
+    /// <summary>Checks whether a runtime that serves the requested version is registered.</summary>
+    /// <param name="requested">The requested Windows App SDK major.minor version.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>
-    /// <returns>Whether the package is registered.</returns>
-    private static async Task<bool> IsRegisteredAsync(string packageName, CancellationToken cancellationToken)
+    /// <returns>Whether a matching runtime package is registered.</returns>
+    /// <remarks>
+    /// Windows App SDK 1.x registers one package per major.minor, such as Microsoft.WindowsAppRuntime.1.6.
+    /// From 2.0 it registers one package per major, such as Microsoft.WindowsAppRuntime.2, whose version is the
+    /// installed major.minor, so a newer minor also serves the requested one.
+    /// </remarks>
+    private static async Task<bool> IsRegisteredAsync(Version requested, CancellationToken cancellationToken)
     {
-        var lookup = PowerShell($"(Get-AppxPackage -Name $env:{PackageNameVariable}).PackageFullName");
-        lookup.Environment[PackageNameVariable] = packageName;
+        var lookup = PowerShell($"Get-AppxPackage -Name $env:{PackageNameVariable} | ForEach-Object {{ \"$($_.Name)|$($_.Version)\" }}");
+        lookup.Environment[PackageNameVariable] = $"{PackagePrefix}*";
         lookup.RedirectStandardOutput = true;
         lookup.RedirectStandardError = true;
         var result = await Process.RunAndCaptureTextAsync(lookup, cancellationToken).ConfigureAwait(false);
-        return result.ExitStatus.ExitCode == 0 && result.StandardOutput.Trim() is not "";
+        if (result.ExitStatus.ExitCode != 0)
+        {
+            return false;
+        }
+
+        var minorName = $"{PackagePrefix}{requested.Major}.{requested.Minor}";
+        var majorName = $"{PackagePrefix}{requested.Major}";
+        foreach (var line in result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (line.Split('|') is not [var name, var versionText] || !Version.TryParse(versionText, out var installed))
+            {
+                continue;
+            }
+
+            var serves = name == minorName
+                || (name == majorName && installed.Major == requested.Major && installed.Minor >= requested.Minor);
+            if (!serves)
+            {
+                continue;
+            }
+
+            Console.WriteLine($"Found {name} {installed}.");
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Prints every registered Windows App Runtime package.</summary>
