@@ -1,0 +1,18 @@
+name: OpenSSF Scorecard
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/**', '.github/actions/**', 'SECURITY.md']
+  schedule:
+    - cron: '15 6 * * 3'
+
+permissions: {}
+cache-mode: none
+
+jobs:
+  analysis:
+    permissions:
+      contents: read
+      id-token: write
+      security-events: write
+    uses: $/.github/workflows/workflow-common-scorecard.yml

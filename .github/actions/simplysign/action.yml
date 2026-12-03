@@ -1,4 +1,4 @@
-name: Certum SimplySign signing (SafeSign)
+name: SimplySign Cloud signing
 description: |
   Sign Windows executables and installers, NuGet packages and RPMs with a Certum
   "Code Signing in the Cloud" certificate through the SafeSign .NET tool, verify
@@ -6,7 +6,7 @@ description: |
   Run dotnet-environment first. Runs on any GitHub runner.
 
   Credentials are read from the environment, because composite actions cannot declare
-  secret-typed inputs. Map these secrets into env on the calling job:
+  secret-typed inputs. Map these secrets into env on the signing step:
     CERTUM_USER_ID            SimplySign login id
     CERTUM_OTP_URI            otpauth:// URI for the SimplySign TOTP
     CERTUM_CERT_FINGERPRINT   (optional) SHA-256 fingerprint to assert against
@@ -61,4 +61,4 @@ runs:
         RPM_GLOB: ${{ inputs.rpm }}
         CHECKSUMS_GLOB: ${{ inputs.checksums }}
       working-directory: ${{ runner.temp }}
-      run: dotnet run --file "$GITHUB_ACTION_PATH/certum-sign.cs" -- "$TS_URL" "$AUTHENTICODE_GLOB" "$NUGET_GLOB" "$RPM_GLOB" "$CHECKSUMS_GLOB"
+      run: dotnet run --file "$GITHUB_ACTION_PATH/simplysign.cs" -- "$TS_URL" "$AUTHENTICODE_GLOB" "$NUGET_GLOB" "$RPM_GLOB" "$CHECKSUMS_GLOB"

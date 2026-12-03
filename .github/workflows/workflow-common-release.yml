@@ -1,7 +1,7 @@
 name: Common .NET build and release workflow
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   workflow_call:
@@ -133,9 +133,18 @@ jobs:
         with:
           ref: ${{ inputs.sourceRef }}
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout shared actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .actions-common
+          persist-credentials: false
 
       - name: Setup .NET Environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
+        uses: ./.actions-common/.github/actions/dotnet-environment
         with:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
@@ -144,7 +153,7 @@ jobs:
           stamp-version: 'false'
 
       - name: Validate version inputs
-        uses: glennawatson/actions-common/.github/actions/release-inputs-validate@main
+        uses: ./.actions-common/.github/actions/release-inputs-validate
         with:
           bump: ${{ inputs.bump }}
           pre-release: ${{ inputs.preRelease }}
@@ -154,7 +163,7 @@ jobs:
       - name: Compute version and tag
         if: inputs.bump != '' && inputs.versionOverride == ''
         id: bump
-        uses: glennawatson/actions-common/.github/actions/compute-version-and-tag@main
+        uses: ./.actions-common/.github/actions/compute-version-and-tag
         with:
           bump: ${{ inputs.bump }}
           tag-prefix: ${{ inputs.minverTagPrefix }}
@@ -165,7 +174,7 @@ jobs:
       # Also resolves the built commit SHA (honours sourceRef through the checkout).
       - name: Resolve release tag
         id: tagname
-        uses: glennawatson/actions-common/.github/actions/release-tag-resolve@main
+        uses: ./.actions-common/.github/actions/release-tag-resolve
         with:
           bump-tag: ${{ steps.bump.outputs.tag }}
           bump-prerelease: ${{ steps.bump.outputs.prerelease }}
@@ -174,7 +183,7 @@ jobs:
 
       - name: Stamp version with MinVer
         id: minver
-        uses: glennawatson/actions-common/.github/actions/minver@main
+        uses: ./.actions-common/.github/actions/minver
         with:
           tag-prefix: ${{ inputs.minverTagPrefix }}
           minimum-major-minor: ${{ inputs.minverMinimumMajorMinor }}
@@ -184,7 +193,7 @@ jobs:
 
       - name: Build (dotnet)
         if: inputs.useUNO == false
-        uses: glennawatson/actions-common/.github/actions/dotnet-build@main
+        uses: ./.actions-common/.github/actions/dotnet-build
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -193,7 +202,7 @@ jobs:
 
       - name: Build (UNO)
         if: inputs.useUNO == true
-        uses: glennawatson/actions-common/.github/actions/dotnet-build-uno@main
+        uses: ./.actions-common/.github/actions/dotnet-build-uno
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -210,7 +219,7 @@ jobs:
 
       - name: Build and pack (MSBuild)
         if: inputs.msbuildSolutionFile != ''
-        uses: glennawatson/actions-common/.github/actions/dotnet-build-uno@main
+        uses: ./.actions-common/.github/actions/dotnet-build-uno
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -231,14 +240,17 @@ jobs:
     environment:
       name: release
     runs-on: ubuntu-latest
-    # Composite actions cannot declare secret inputs, so certum-sign reads these from env.
-    env:
-      CERTUM_USER_ID: ${{ secrets.CERTUM_USER_ID }}
-      CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
-      CERTUM_CERT_FINGERPRINT: ${{ secrets.CERTUM_CERT_FINGERPRINT }}
     steps:
+      - name: Checkout shared actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .actions-common
+          persist-credentials: false
+
       - name: Setup .NET Environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
+        uses: ./.actions-common/.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
@@ -248,10 +260,14 @@ jobs:
           name: unsigned-nuget
           path: signed
 
-      - name: Sign packages with Certum SimplySign (SafeSign)
-        uses: glennawatson/actions-common/.github/actions/certum-sign@main
+      - name: Sign packages with SimplySign Cloud
+        uses: ./.actions-common/.github/actions/simplysign
+        env:
+          CERTUM_USER_ID: ${{ secrets.CERTUM_USER_ID }}
+          CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
+          CERTUM_CERT_FINGERPRINT: ${{ secrets.CERTUM_CERT_FINGERPRINT }}
         with:
-          packages-glob: 'signed/*.nupkg'
+          nuget: 'signed/*.nupkg'
           timestamp-url: ${{ inputs.signingTimestampUrl }}
 
       - name: Upload Signed Packages

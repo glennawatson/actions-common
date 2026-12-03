@@ -1,7 +1,6 @@
 name: Common publish to GitHub Packages workflow
 
-permissions:
-  packages: write
+permissions: {}
 
 on:
   workflow_call:
@@ -13,6 +12,9 @@ on:
 
 jobs:
   publish-github-packages:
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     steps:
       - name: Download packages
@@ -20,12 +22,20 @@ jobs:
         with:
           name: ${{ inputs.artifactName }}
 
+      - name: Checkout shared actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .actions-common
+          persist-credentials: false
+
       - name: Setup .NET Environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
+        uses: ./.actions-common/.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
       - name: Push to GitHub Packages
-        uses: glennawatson/actions-common/.github/actions/github-packages-push@main
+        uses: ./.actions-common/.github/actions/github-packages-push
         env:
           GITHUB_TOKEN: ${{ github.token }}

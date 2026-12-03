@@ -48,8 +48,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Checkout shared actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .actions-common
+          persist-credentials: false
+
       - name: Setup .NET Environment
-        uses: glennawatson/actions-common/.github/actions/dotnet-environment@main
+        uses: ./.actions-common/.github/actions/dotnet-environment
         with:
           src-folder: ${{ inputs.srcFolder }}
           solution-file: ${{ inputs.solutionFile }}
@@ -63,7 +71,7 @@ jobs:
         run: dotnet restore "$SRC_FOLDER/$SOLUTION_FILE"
 
       - name: Regenerate baselines
-        uses: glennawatson/actions-common/.github/actions/publicapi-regenerate@main
+        uses: ./.actions-common/.github/actions/publicapi-regenerate
         with:
           src-dir: ${{ github.workspace }}/${{ inputs.srcFolder }}
           tfm-filter: ${{ inputs.tfmFilter }}
