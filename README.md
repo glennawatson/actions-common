@@ -104,10 +104,6 @@ Each workflow calls its internal actions with `$/` self-repository references (`
 | Arch Linux AUR | [`aur-build`](.github/actions/aur-build) | |
 | `.zip` | [`zip-build`](.github/actions/zip-build) | |
 
-### Release train
-
-The [release train](.github/workflows/release-train.yml) releases dependent repositories in order. Its actions are [`release-train-plan`](.github/actions/release-train-plan), [`release-train-release`](.github/actions/release-train-release), [`release-train-nuget-wait`](.github/actions/release-train-nuget-wait), [`release-train-update`](.github/actions/release-train-update), [`release-train-record`](.github/actions/release-train-record) and [`release-train-summary`](.github/actions/release-train-summary).
-
 ## How the actions are written
 
 - Logic lives in C# [file-based apps](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps) beside each `action.yml`, run with `dotnet run --file`. Workflow YAML only passes inputs.
