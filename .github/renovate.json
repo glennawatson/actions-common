@@ -47,12 +47,6 @@
       }
     },
     {
-      "description": "The workflow input holds the Windows App SDK major.minor, so only stable releases are offered, cut to major.minor.",
-      "matchManagers": ["custom.regex"],
-      "matchPackageNames": ["Microsoft.WindowsAppSDK"],
-      "extractVersion": "^(?<version>\\d+\\.\\d+)\\.\\d+$"
-    },
-    {
       "description": "The runtime binaries are checked against pinned SHA-256 values in appimage-build.cs, so a new release needs those values updated in the same PR before its build passes.",
       "matchManagers": ["custom.regex"],
       "matchPackageNames": ["AppImage/type2-runtime"],

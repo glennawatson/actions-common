@@ -43,7 +43,10 @@ internal static partial class Program
             return UsageError;
         }
 
-        Directory.SetCurrentDirectory(Path.Combine(GetEnvironmentVariable("GITHUB_WORKSPACE")!, srcFolder));
+        if (!TryEnterWorkspaceFolder(srcFolder))
+        {
+            return UsageError;
+        }
 
         if (!File.Exists("testconfig.json"))
         {
@@ -233,6 +236,24 @@ internal static partial class Program
     /// <returns>The regular expression.</returns>
     [GeneratedRegex("^Project\\(\"[^\"]*\"\\)\\s*=\\s*\"[^\"]*\",\\s*\"([^\"]+\\.[a-z]+proj)\"", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
     private static partial Regex SlnProject();
+
+    /// <summary>Makes a folder inside the workspace the current directory.</summary>
+    /// <param name="relative">The folder, relative to GITHUB_WORKSPACE.</param>
+    /// <returns>Whether the folder is inside the workspace.</returns>
+    private static bool TryEnterWorkspaceFolder(string relative)
+    {
+        var workspace = Path.GetFullPath(GetEnvironmentVariable("GITHUB_WORKSPACE")!);
+        var folder = Path.GetFullPath(relative, workspace);
+        var inside = Path.GetRelativePath(workspace, folder);
+        if (inside == ".." || inside.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) || Path.IsPathRooted(inside))
+        {
+            Console.WriteLine($"::error::The folder '{relative}' is outside the workspace.");
+            return false;
+        }
+
+        Directory.SetCurrentDirectory(folder);
+        return true;
+    }
 
     /// <summary>Source-generated JSON metadata for solution filters.</summary>
     [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]

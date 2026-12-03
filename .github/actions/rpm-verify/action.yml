@@ -12,7 +12,7 @@ inputs:
     description: 'Package name.'
     required: true
   expect-files:
-    description: 'Installed paths that must exist, one per line; paths must not contain spaces.'
+    description: 'Installed paths that must exist, one per line.'
     required: false
     default: ''
   smoke-command:
@@ -23,38 +23,22 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install the package
+    # Verify jobs often skip .NET setup, and the check runs as a C# app.
+    - name: Setup .NET
+      uses: $/.github/actions/dotnet-environment
+      env:
+        # Fedora images have no ICU, which the .NET SDK needs unless globalization is invariant.
+        DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1'
+      with:
+        stamp-version: 'false'
+
+    - name: Verify the package
       shell: bash
       env:
         RPM_PACKAGE: ${{ inputs.package }}
-      # Fedora images set tsflags=nodocs; clearing it stops rpm -V reporting missing docs.
-      run: dnf install -y --setopt=tsflags= "$RPM_PACKAGE"
-
-    - name: Verify the installed files
-      shell: bash
-      env:
         RPM_NAME: ${{ inputs.name }}
-      run: |
-        rpm -ql "$RPM_NAME"
-        rpm -V "$RPM_NAME"
-
-    - name: Check the expected paths
-      if: inputs.expect-files != ''
-      shell: bash
-      env:
         RPM_EXPECT_FILES: ${{ inputs.expect-files }}
-      # Left unquoted so each line becomes its own path.
-      run: ls -d $RPM_EXPECT_FILES
-
-    - name: Run the smoke command
-      if: inputs.smoke-command != ''
-      shell: bash
-      env:
         RPM_SMOKE: ${{ inputs.smoke-command }}
-      run: bash -euo pipefail -c "$RPM_SMOKE"
-
-    - name: Remove the package
-      shell: bash
-      env:
-        RPM_NAME: ${{ inputs.name }}
-      run: dnf remove -y "$RPM_NAME"
+        DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1'
+      working-directory: ${{ runner.temp }}
+      run: dotnet run --file "$GITHUB_ACTION_PATH/rpm-verify.cs" -- "$RPM_PACKAGE" "$RPM_NAME" "$RPM_EXPECT_FILES" "$RPM_SMOKE"

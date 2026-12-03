@@ -26,24 +26,19 @@ jobs:
         11.0.x
 ```
 
-Each workflow checks out this repository at `job.workflow_sha`, so its internal actions always run at the same commit as the workflow you pinned.
+Each workflow calls its internal actions with `$/` self-repository references (`uses: $/.github/actions/dotnet-environment`). GitHub resolves them to this repository at the commit you pinned, so they always match the workflow, and nothing is checked out into your workspace.
 
 ## Reusable workflows
 
 | Workflow | What it does |
 | --- | --- |
-| [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows and macOS when the change needs them. |
+| [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows and macOS when the change needs them. Runs SonarCloud and Snyk when their tokens are passed. |
 | [`workflow-common-build-and-test.yml`](.github/workflows/workflow-common-build-and-test.yml) | Builds and tests on one runner the caller names, for matrix legs. |
-| [`workflow-common-aot-smoke.yml`](.github/workflows/workflow-common-aot-smoke.yml) | Publishes Native AOT smoke apps per runtime and runs them. |
-| [`workflow-common-device-tests.yml`](.github/workflows/workflow-common-device-tests.yml) | Runs device test projects. |
 | [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | CodeQL advanced setup for C# (a solution or file-based apps), JavaScript and TypeScript, and GitHub Actions, with `security-extended` queries. |
-| [`workflow-common-sonarcloud.yml`](.github/workflows/workflow-common-sonarcloud.yml) | Builds and tests inside a SonarCloud scan, including file-based apps. |
+| [`workflow-common-snyk.yml`](.github/workflows/workflow-common-snyk.yml) | Runs the Snyk scans. The shared build calls it when the Snyk secrets are present. |
 | [`workflow-common-scorecard.yml`](.github/workflows/workflow-common-scorecard.yml) | Runs OpenSSF Scorecard and uploads its results. |
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
-| [`workflow-common-release-unsigned.yml`](.github/workflows/workflow-common-release-unsigned.yml) | Builds and releases packages without signing. |
 | [`workflow-common-create-release.yml`](.github/workflows/workflow-common-create-release.yml) | Creates a GitHub release. |
-| [`workflow-common-publish-github-packages.yml`](.github/workflows/workflow-common-publish-github-packages.yml) | Publishes packages to GitHub Packages. |
-| [`workflow-common-publicapi-apple-baselines.yml`](.github/workflows/workflow-common-publicapi-apple-baselines.yml) | Regenerates PublicAPI baselines for Apple targets on macOS. |
 
 ## Composite actions
 
@@ -54,12 +49,8 @@ Each workflow checks out this repository at `job.workflow_sha`, so its internal 
 | [`dotnet-environment`](.github/actions/dotnet-environment) | Sets up the .NET SDK, optional workloads and MinVer version stamping. |
 | [`dotnet-build`](.github/actions/dotnet-build) | Restores, builds and optionally packs with the dotnet CLI. |
 | [`dotnet-build-file-based-apps`](.github/actions/dotnet-build-file-based-apps) | Builds every C# file-based app that matches a set of globs. |
-| [`dotnet-build-uno`](.github/actions/dotnet-build-uno) | Builds and packs Uno projects with MSBuild on Windows. |
 | [`dotnet-test`](.github/actions/dotnet-test) | Runs tests on Microsoft.Testing.Platform with native coverage. |
 | [`detect-changes`](.github/actions/detect-changes) | Reports changes to workflows, code and projects with Apple targets. |
-| [`windows-app-runtime`](.github/actions/windows-app-runtime) | Installs the Windows App SDK runtime for WinUI test hosts. |
-| [`aot-smoke-run`](.github/actions/aot-smoke-run) | Runs a Native AOT smoke executable and fails on a non-zero exit. |
-| [`publicapi-regenerate`](.github/actions/publicapi-regenerate) | Regenerates PublicApiSharp baselines for every buildable target. |
 
 ### Analysis and coverage
 
@@ -67,16 +58,46 @@ Each workflow checks out this repository at `job.workflow_sha`, so its internal 
 | --- | --- |
 | [`sonarcloud`](.github/actions/sonarcloud) | Wraps a build and test run with SonarCloud analysis. |
 | [`codecov-upload`](.github/actions/codecov-upload) | Uploads Cobertura reports with Codecov's checksum-verified CLI. |
+| [`setup-snyk`](.github/actions/setup-snyk) | Installs the checksum-verified Snyk CLI. |
+| [`scan-snyk`](.github/actions/scan-snyk) | Runs one Snyk scan and writes its summary. |
+| [`resolve-nuget-assets`](.github/actions/resolve-nuget-assets) | Restores the projects Snyk Open Source reads. |
+| [`snyk-pr-comment`](.github/actions/snyk-pr-comment) | Posts the Snyk summary on a pull request. |
 
-### Benchmarks
+### SonarCloud and Snyk in the shared build
 
-| Action | What it does |
+`workflow-common-setup-and-build.yml` runs SonarCloud when `SONAR_TOKEN` is passed, and Snyk when both `SNYK_TOKEN`
+and `SNYK_ORG_ID` are passed. A missing token skips that scan. On same-repository pull requests, Snyk posts one summary
+comment and updates it on each run, so the build job needs `pull-requests: write`:
+
+```yaml
+  build:
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: write
+    uses: glennawatson/actions-common/.github/workflows/workflow-common-setup-and-build.yml@<sha> # main
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+      SNYK_ORG_ID: ${{ secrets.SNYK_ORG_ID }}
+```
+
+The SonarCloud project key defaults to `<owner>_<repository>` and the organization to the owner. Set `sonarProjectKey`
+or `sonarOrganization` to change them, and `sonarExclusions` or `sonarCoverageExclusions` to skip files. Both scans run on Ubuntu, Windows or macOS to match the projects' targets.
+
+Snyk findings and scan errors are advisory, and all Snyk scans skip fork pull requests. Same-repository pull requests
+publish to Snyk under a reference such as `pr-12`, and default-branch runs under the branch name.
+
+| Actions variable | What it does |
 | --- | --- |
-| [`dotnet-benchmarks`](.github/actions/dotnet-benchmarks) | Checks out a commit and runs BenchmarkDotNet projects. |
-| [`benchmark-run`](.github/actions/benchmark-run) | Runs each BenchmarkDotNet project and exports its reports. |
-| [`benchmark-validate`](.github/actions/benchmark-validate) | Fails when no report exists or a row measured as NA. |
-| [`benchmark-compare`](.github/actions/benchmark-compare) | Compares two result sets by their confidence intervals. |
-| [`benchmark-summary`](.github/actions/benchmark-summary) | Adds the reports to the run summary within its size limit. |
+| `SNYK_PROJECT_FILE` | Scans one project, relative to the source folder. |
+| `SNYK_TARGET_FRAMEWORK` | Scans one target, such as `net11.0`. |
+| `SNYK_CODE_ENABLED` | Set to `false` if Snyk Code is not enabled in your Snyk Organisation. |
+| `SNYK_SECRETS_ENABLED` | Set to `true` once Snyk Secrets is enabled. |
+| `SNYK_IAC_PATH` | The file or folder for Snyk IaC. By default it runs when the checkout has Terraform files. |
+| `SNYK_CONTAINER_DOCKERFILE`, `SNYK_CONTAINER_CONTEXT` | The Dockerfile and build context for Snyk Container. By default it uses a root `Dockerfile`. |
+| `SNYK_API` | The API host, if your Snyk instance uses a different one. |
 
 ### Versioning and release
 
@@ -88,7 +109,6 @@ Each workflow checks out this repository at `job.workflow_sha`, so its internal 
 | [`release-tag-resolve`](.github/actions/release-tag-resolve) | Resolves the built commit and the release tag. |
 | [`simplysign`](.github/actions/simplysign) | Signs executables, installers, NuGet packages and RPMs with a Certum cloud certificate. |
 | [`github-release-create`](.github/actions/github-release-create) | Creates a GitHub release and attaches the signed files. |
-| [`github-packages-push`](.github/actions/github-packages-push) | Pushes packages to the owner's GitHub Packages feed. |
 
 ### Installers and packages
 
@@ -103,10 +123,6 @@ Each workflow checks out this repository at `job.workflow_sha`, so its internal 
 | Linux AppImage | [`appimage-build`](.github/actions/appimage-build) | [`appimage-verify`](.github/actions/appimage-verify) |
 | Arch Linux AUR | [`aur-build`](.github/actions/aur-build) | |
 | `.zip` | [`zip-build`](.github/actions/zip-build) | |
-
-### Release train
-
-The [release train](.github/workflows/release-train.yml) releases dependent repositories in order. Its actions are [`release-train-plan`](.github/actions/release-train-plan), [`release-train-release`](.github/actions/release-train-release), [`release-train-nuget-wait`](.github/actions/release-train-nuget-wait), [`release-train-update`](.github/actions/release-train-update), [`release-train-record`](.github/actions/release-train-record) and [`release-train-summary`](.github/actions/release-train-summary).
 
 ## How the actions are written
 

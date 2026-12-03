@@ -1,3 +1,5 @@
+#:package Refit
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
@@ -9,6 +11,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using Refit;
 
 return await Program.RunAsync().ConfigureAwait(false);
 
@@ -106,9 +109,6 @@ internal static partial class Program
     /// <summary>Lists every entry of one folder, hidden ones included.</summary>
     private static readonly EnumerationOptions AllEntries = new() { AttributesToSkip = 0 };
 
-    /// <summary>The client that downloads the runtime.</summary>
-    private static readonly HttpClient Client = new();
-
     /// <summary>The kind of an entry, valued as its basic SquashFS inode type.</summary>
     internal enum Kind
     {
@@ -120,6 +120,18 @@ internal static partial class Program
 
         /// <summary>A symbolic link.</summary>
         Symlink = 3,
+    }
+
+    /// <summary>Downloads the AppImage runtime.</summary>
+    [Headers("User-Agent: glennawatson-actions-common")]
+    internal interface IDownloadApi
+    {
+        /// <summary>Opens a download as a stream.</summary>
+        /// <param name="url">The absolute URL.</param>
+        /// <param name="cancellationToken">The operation cancellation token.</param>
+        /// <returns>The response body.</returns>
+        [Get("")]
+        Task<Stream> StreamAsync([Url] Uri url, CancellationToken cancellationToken);
     }
 
     /// <summary>Builds the AppImage from the APPIMAGE_* environment variables.</summary>
@@ -135,7 +147,21 @@ internal static partial class Program
             return 1;
         }
 
-        var runtime = await Client.GetByteArrayAsync(new Uri(runtimeUrl)).ConfigureAwait(false);
+        var url = new Uri(runtimeUrl);
+        var downloads = RestService.ForGenerated<IDownloadApi>(
+            url.GetLeftPart(UriPartial.Authority),
+            new RefitSettings { HttpMessageHandlerFactory = static () => new HttpRetryHandler(new()) { InnerHandler = new HttpClientHandler() } });
+        var buffer = new MemoryStream();
+        await using (buffer.ConfigureAwait(false))
+        {
+            var download = await downloads.StreamAsync(url, CancellationToken.None).ConfigureAwait(false);
+            await using (download.ConfigureAwait(false))
+            {
+                await download.CopyToAsync(buffer).ConfigureAwait(false);
+            }
+        }
+
+        var runtime = buffer.ToArray();
         var actual = Convert.ToHexStringLower(SHA256.HashData(runtime));
         if (actual != runtimeSha256)
         {
