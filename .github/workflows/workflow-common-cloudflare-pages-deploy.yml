@@ -1,11 +1,14 @@
-name: Common static site workflow
+name: Common Cloudflare Pages deploy workflow
 
+# Deploy only. Callers compile and check the builder in CI with workflow-common-setup-and-build.yml; this workflow
+# never runs on a pull request and takes no secrets from its caller.
 permissions:
   contents: read
 
+# One deploy per ref at a time, and a deploy already running finishes before the next starts.
 concurrency:
-  group: common-static-site-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: common-cloudflare-pages-deploy-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: false
 
 on:
   workflow_call:
@@ -40,14 +43,9 @@ on:
         default: false
         description: 'Check out Git LFS files, for sites that keep images in LFS.'
 
-      deploy:
-        type: boolean
-        default: false
-        description: 'Deploy the built site to Cloudflare Pages.'
-
       cloudflareProjectName:
         type: string
-        default: ''
+        required: true
         description: 'Cloudflare Pages project to deploy to.'
 
       cloudflareBranch:
@@ -72,8 +70,10 @@ on:
         description: 'Wrangler CLI version for the deploy, pinned so a new release cannot change a deploy without a reviewed update.'
 
 jobs:
+  # Generates the site. It has no environment, so it cannot read the Cloudflare secrets.
   build:
-    name: Build
+    name: Generate the site
+    if: github.event_name != 'pull_request' && github.event_name != 'pull_request_target'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -123,11 +123,11 @@ jobs:
           path: ${{ inputs.outputFolder }}
           include-hidden-files: false
 
-  # The environment's protection rules decide which refs may deploy, and it holds the Cloudflare secrets.
+  # Only this job names the environment, so only it can read the Cloudflare secrets. The environment's branch rules
+  # decide which refs may deploy.
   deploy:
     name: Deploy to Cloudflare Pages
     needs: build
-    if: inputs.deploy
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
