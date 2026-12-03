@@ -135,23 +135,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Checkout shared actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
-          ref: ${{ format('{0}', job.workflow_sha) }}
-          path: .actions-common
-          persist-credentials: false
-
       - name: Setup .NET Environment
-        uses: ./.actions-common/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
       - name: Plan release order
         id: plan
-        uses: ./.actions-common/.github/actions/release-train-plan
+        uses: $/.github/actions/release-train-plan
         env:
           APP_CLIENT_ID: ${{ secrets.RELEASE_TRAIN_APP_CLIENT_ID }}
           APP_PRIVATE_KEY: ${{ secrets.RELEASE_TRAIN_APP_PRIVATE_KEY }}
@@ -304,17 +295,8 @@ jobs:
     outputs:
       results: ${{ steps.summary.outputs.results }}
     steps:
-      - name: Checkout shared actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
-          ref: ${{ format('{0}', job.workflow_sha) }}
-          path: .actions-common
-          persist-credentials: false
-
       - name: Setup .NET Environment
-        uses: ./.actions-common/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
@@ -329,7 +311,7 @@ jobs:
 
       - name: Summarise the train
         id: summary
-        uses: ./.actions-common/.github/actions/release-train-summary
+        uses: $/.github/actions/release-train-summary
         with:
           plan: ${{ needs.plan.outputs.plan }}
           results-folder: ${{ runner.temp }}/train-results

@@ -51,18 +51,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Checkout shared actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
-          ref: ${{ format('{0}', job.workflow_sha) }}
-          path: .actions-common
-          persist-credentials: false
-
       - name: Setup .NET Environment
         id: environment
-        uses: ./.actions-common/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
@@ -71,7 +62,7 @@ jobs:
 
       - name: Build (dotnet)
         if: inputs.useUNO == false
-        uses: ./.actions-common/.github/actions/dotnet-build
+        uses: $/.github/actions/dotnet-build
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -80,7 +71,7 @@ jobs:
 
       - name: Build (UNO)
         if: inputs.useUNO == true
-        uses: ./.actions-common/.github/actions/dotnet-build-uno
+        uses: $/.github/actions/dotnet-build-uno
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}

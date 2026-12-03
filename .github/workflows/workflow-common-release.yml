@@ -135,17 +135,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Checkout shared actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
-          ref: ${{ format('{0}', job.workflow_sha) }}
-          path: .actions-common
-          persist-credentials: false
-
       - name: Setup .NET Environment
-        uses: ./.actions-common/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
@@ -154,7 +145,7 @@ jobs:
           stamp-version: 'false'
 
       - name: Validate version inputs
-        uses: ./.actions-common/.github/actions/release-inputs-validate
+        uses: $/.github/actions/release-inputs-validate
         with:
           bump: ${{ inputs.bump }}
           pre-release: ${{ inputs.preRelease }}
@@ -164,7 +155,7 @@ jobs:
       - name: Compute version and tag
         if: inputs.bump != '' && inputs.versionOverride == ''
         id: bump
-        uses: ./.actions-common/.github/actions/compute-version-and-tag
+        uses: $/.github/actions/compute-version-and-tag
         with:
           bump: ${{ inputs.bump }}
           tag-prefix: ${{ inputs.minverTagPrefix }}
@@ -175,7 +166,7 @@ jobs:
       # Also resolves the built commit SHA (honours sourceRef through the checkout).
       - name: Resolve release tag
         id: tagname
-        uses: ./.actions-common/.github/actions/release-tag-resolve
+        uses: $/.github/actions/release-tag-resolve
         with:
           bump-tag: ${{ steps.bump.outputs.tag }}
           bump-prerelease: ${{ steps.bump.outputs.prerelease }}
@@ -184,7 +175,7 @@ jobs:
 
       - name: Stamp version with MinVer
         id: minver
-        uses: ./.actions-common/.github/actions/minver
+        uses: $/.github/actions/minver
         with:
           tag-prefix: ${{ inputs.minverTagPrefix }}
           minimum-major-minor: ${{ inputs.minverMinimumMajorMinor }}
@@ -194,7 +185,7 @@ jobs:
 
       - name: Build (dotnet)
         if: inputs.useUNO == false
-        uses: ./.actions-common/.github/actions/dotnet-build
+        uses: $/.github/actions/dotnet-build
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -203,7 +194,7 @@ jobs:
 
       - name: Build (UNO)
         if: inputs.useUNO == true
-        uses: ./.actions-common/.github/actions/dotnet-build-uno
+        uses: $/.github/actions/dotnet-build-uno
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -220,7 +211,7 @@ jobs:
 
       - name: Build and pack (MSBuild)
         if: inputs.msbuildSolutionFile != ''
-        uses: ./.actions-common/.github/actions/dotnet-build-uno
+        uses: $/.github/actions/dotnet-build-uno
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
@@ -242,17 +233,8 @@ jobs:
       name: release
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout shared actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
-          ref: ${{ format('{0}', job.workflow_sha) }}
-          path: .actions-common
-          persist-credentials: false
-
       - name: Setup .NET Environment
-        uses: ./.actions-common/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
@@ -263,7 +245,7 @@ jobs:
           path: signed
 
       - name: Sign packages with SimplySign Cloud
-        uses: ./.actions-common/.github/actions/simplysign
+        uses: $/.github/actions/simplysign
         env:
           CERTUM_USER_ID: ${{ secrets.CERTUM_USER_ID }}
           CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}

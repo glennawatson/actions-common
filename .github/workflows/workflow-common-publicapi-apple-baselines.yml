@@ -48,17 +48,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Checkout shared actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
-          ref: ${{ format('{0}', job.workflow_sha) }}
-          path: .actions-common
-          persist-credentials: false
-
       - name: Setup .NET Environment
-        uses: ./.actions-common/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           src-folder: ${{ inputs.srcFolder }}
           solution-file: ${{ inputs.solutionFile }}
@@ -72,7 +63,7 @@ jobs:
         run: dotnet restore "$SRC_FOLDER/$SOLUTION_FILE"
 
       - name: Regenerate baselines
-        uses: ./.actions-common/.github/actions/publicapi-regenerate
+        uses: $/.github/actions/publicapi-regenerate
         with:
           src-dir: ${{ github.workspace }}/${{ inputs.srcFolder }}
           tfm-filter: ${{ inputs.tfmFilter }}

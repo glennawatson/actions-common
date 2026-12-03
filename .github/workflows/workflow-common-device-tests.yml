@@ -92,7 +92,6 @@ jobs:
           ref: ${{ format('{0}', job.workflow_sha) }}
           path: .device-tests-tooling
           sparse-checkout: |
-            .github/actions
             scripts
           persist-credentials: false
 
@@ -112,7 +111,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$SYSTEM_IMAGE"
 
       - name: Setup .NET Environment
-        uses: ./.device-tests-tooling/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
@@ -161,12 +160,11 @@ jobs:
           ref: ${{ format('{0}', job.workflow_sha) }}
           path: .device-tests-tooling
           sparse-checkout: |
-            .github/actions
             scripts
           persist-credentials: false
 
       - name: Setup .NET Environment
-        uses: ./.device-tests-tooling/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}

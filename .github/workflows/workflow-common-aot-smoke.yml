@@ -59,18 +59,9 @@ jobs:
         with:
           fetch-depth: 2
 
-      - name: Checkout shared actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
-          ref: ${{ format('{0}', job.workflow_sha) }}
-          path: .actions-common
-          persist-credentials: false
-
       - name: Detect changed areas
         id: changes
-        uses: ./.actions-common/.github/actions/detect-changes
+        uses: $/.github/actions/detect-changes
         with:
           checkout: 'false'
 
@@ -91,17 +82,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Checkout shared actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
-          ref: ${{ format('{0}', job.workflow_sha) }}
-          path: .actions-common
-          persist-credentials: false
-
       - name: Setup .NET Environment
-        uses: ./.actions-common/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
@@ -124,7 +106,7 @@ jobs:
         run: dotnet publish "$PROJECT_FILE" --configuration "$CONFIGURATION" --runtime "$RID" --output "aot-publish"
 
       - name: Run native AOT smoke test
-        uses: ./.actions-common/.github/actions/aot-smoke-run
+        uses: $/.github/actions/aot-smoke-run
         with:
           project-file: ${{ inputs.projectFile }}
           executable-name: ${{ inputs.executableName }}

@@ -42,15 +42,6 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout shared actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
-          ref: ${{ format('{0}', job.workflow_sha) }}
-          path: .actions-common
-          persist-credentials: false
-
       - name: Download packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -58,7 +49,7 @@ jobs:
           path: ./signed
 
       - name: Setup .NET Environment
-        uses: ./.actions-common/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
@@ -74,7 +65,7 @@ jobs:
 
       # Also creates the tag, pinned by --target to the commit the release job built.
       - name: Create GitHub Release
-        uses: ./.actions-common/.github/actions/github-release-create
+        uses: $/.github/actions/github-release-create
         env:
           GH_TOKEN: ${{ github.token }}
         with:

@@ -26,7 +26,7 @@ jobs:
         11.0.x
 ```
 
-Each workflow checks out this repository at `job.workflow_sha`, so its internal actions always run at the same commit as the workflow you pinned.
+Each workflow calls its internal actions with `$/` self-repository references (`uses: $/.github/actions/dotnet-environment`). GitHub resolves them to this repository at the commit you pinned, so they always match the workflow, and nothing is checked out into your workspace.
 
 ## Reusable workflows
 

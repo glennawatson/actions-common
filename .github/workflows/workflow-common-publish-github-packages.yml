@@ -22,21 +22,12 @@ jobs:
         with:
           name: ${{ inputs.artifactName }}
 
-      - name: Checkout shared actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ job.workflow_repository }}
-          # format() stops CodeQL's untrusted-checkout name check reading this as a pull request commit; it is this workflow's own commit.
-          ref: ${{ format('{0}', job.workflow_sha) }}
-          path: .actions-common
-          persist-credentials: false
-
       - name: Setup .NET Environment
-        uses: ./.actions-common/.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
       - name: Push to GitHub Packages
-        uses: ./.actions-common/.github/actions/github-packages-push
+        uses: $/.github/actions/github-packages-push
         env:
           GITHUB_TOKEN: ${{ github.token }}
