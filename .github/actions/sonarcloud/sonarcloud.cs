@@ -26,6 +26,13 @@ internal static partial class Program
     /// <summary>The XML namespace of the scanner's ProjectInfo.xml files.</summary>
     private static readonly XNamespace ProjectInfoNamespace = "http://www.sonarsource.com/msbuild/integration/2015/1";
 
+    /// <summary>Rules ignored in every analysis.</summary>
+    /// <remarks>
+    /// Sonar analyzes one target framework, so these flag code another target needs: null-forgiving operators and null
+    /// checks whose nullability differs between targets, and loops kept where LINQ costs more or is missing.
+    /// </remarks>
+    private static readonly string[] DefaultIgnoredRules = ["csharpsquid:S8969", "csharpsquid:S2589", "csharpsquid:S3267"];
+
     /// <summary>Runs the validate, begin or end command.</summary>
     /// <param name="args">validate; begin followed by the eleven begin arguments; or end followed by the working directory.</param>
     /// <returns>The process exit code.</returns>
@@ -44,10 +51,10 @@ internal static partial class Program
         if (args is not
             [
                 "begin", var workingDirectory, var projectKey, var organization, var hostUrl, var version, var coverageGlob,
-                var extraBeginArgs, var exclusions, var coverageExclusions, var cpdExclusions, var testExclusions,
+                var extraBeginArgs, var exclusions, var coverageExclusions, var cpdExclusions, var testExclusions, var ignoreRules,
             ])
         {
-            Console.WriteLine("::error::Expected validate, begin and the eleven SonarScanner begin arguments, or end and the working directory.");
+            Console.WriteLine("::error::Expected validate, begin and the twelve SonarScanner begin arguments, or end and the working directory.");
             return UsageError;
         }
 
@@ -61,9 +68,7 @@ internal static partial class Program
                 $"/d:sonar.token={GetEnvironmentVariable(TokenVariable)}",
                 "/d:sonar.scanner.skipJreProvisioning=true",
                 $"/d:sonar.cs.cobertura.reportsPaths={coverageGlob}",
-                "/d:sonar.issue.ignore.multicriteria=s8969",
-                "/d:sonar.issue.ignore.multicriteria.s8969.ruleKey=csharpsquid:S8969",
-                "/d:sonar.issue.ignore.multicriteria.s8969.resourceKey=**/*.cs",
+                .. IgnoreRuleSwitches(ignoreRules),
                 .. Switch("/d:sonar.exclusions=", exclusions),
                 .. Switch("/d:sonar.coverage.exclusions=", coverageExclusions),
                 .. Switch("/d:sonar.cpd.exclusions=", cpdExclusions),
@@ -153,6 +158,34 @@ internal static partial class Program
         }
 
         return [.. otherArguments, .. properties.Values];
+    }
+
+    /// <summary>Builds the switches that ignore the default rules and the caller's extra rules in every C# file.</summary>
+    /// <param name="extraRules">Extra rule keys, such as csharpsquid:S5542, separated by new lines, commas or spaces.</param>
+    /// <returns>The scanner switches.</returns>
+    private static List<string> IgnoreRuleSwitches(string extraRules)
+    {
+        var rules = new List<string>(DefaultIgnoredRules);
+        var seen = new HashSet<string>(DefaultIgnoredRules, StringComparer.Ordinal);
+        foreach (var rule in extraRules.Split(['\n', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (seen.Add(rule))
+            {
+                rules.Add(rule);
+            }
+        }
+
+        var switches = new List<string>();
+        var names = new string[rules.Count];
+        for (var index = 0; index < rules.Count; index++)
+        {
+            names[index] = $"rule{index}";
+            switches.Add($"/d:sonar.issue.ignore.multicriteria.rule{index}.ruleKey={rules[index]}");
+            switches.Add($"/d:sonar.issue.ignore.multicriteria.rule{index}.resourceKey=**/*.cs");
+        }
+
+        switches.Insert(0, $"/d:sonar.issue.ignore.multicriteria={string.Join(',', names)}");
+        return switches;
     }
 
     /// <summary>Checks that the caller mapped the SONAR_TOKEN secret into the environment.</summary>
