@@ -1,9 +1,12 @@
+#:package Refit
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
 using System.Security.Cryptography;
+using Refit;
 using static System.Environment;
 
 if (args is not [var coverageFolder, var cliUrl, var cliPath])
@@ -49,8 +52,24 @@ internal static partial class Program
     private const UnixFileMode Executable = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
         | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
 
-    /// <summary>The client for the CLI download.</summary>
-    private static readonly HttpClient Http = new();
+    /// <summary>Downloads the CLI and its checksum.</summary>
+    [Headers("User-Agent: glennawatson-actions-common")]
+    internal interface IDownloadApi
+    {
+        /// <summary>Opens a download as a stream.</summary>
+        /// <param name="url">The absolute URL.</param>
+        /// <param name="cancellationToken">The operation cancellation token.</param>
+        /// <returns>The response body.</returns>
+        [Get("")]
+        Task<Stream> StreamAsync([Url] Uri url, CancellationToken cancellationToken);
+
+        /// <summary>Reads a download as text.</summary>
+        /// <param name="url">The absolute URL.</param>
+        /// <param name="cancellationToken">The operation cancellation token.</param>
+        /// <returns>The response body.</returns>
+        [Get("")]
+        Task<string> TextAsync([Url] Uri url, CancellationToken cancellationToken);
+    }
 
     /// <summary>Gets the options that walk the coverage folder and its subfolders.</summary>
     internal static EnumerationOptions Recursive { get; } = new() { RecurseSubdirectories = true, AttributesToSkip = 0 };
@@ -61,8 +80,21 @@ internal static partial class Program
     /// <returns>Whether the CLI is ready to run.</returns>
     internal static async Task<bool> DownloadCliAsync(Uri url, string path)
     {
-        var binary = await Http.GetByteArrayAsync(url).ConfigureAwait(false);
-        var checksumFile = await Http.GetStringAsync(new Uri($"{url}.SHA256SUM")).ConfigureAwait(false);
+        var downloads = RestService.ForGenerated<IDownloadApi>(
+            url.GetLeftPart(UriPartial.Authority),
+            new RefitSettings { HttpMessageHandlerFactory = static () => new HttpRetryHandler(new()) { InnerHandler = new HttpClientHandler() } });
+        var buffer = new MemoryStream();
+        await using (buffer.ConfigureAwait(false))
+        {
+            var download = await downloads.StreamAsync(url, CancellationToken.None).ConfigureAwait(false);
+            await using (download.ConfigureAwait(false))
+            {
+                await download.CopyToAsync(buffer).ConfigureAwait(false);
+            }
+        }
+
+        var binary = buffer.ToArray();
+        var checksumFile = await downloads.TextAsync(new($"{url}.SHA256SUM"), CancellationToken.None).ConfigureAwait(false);
 
         // The checksum file holds "<hex digest>  <file name>".
         var separator = checksumFile.IndexOf(' ', StringComparison.Ordinal);

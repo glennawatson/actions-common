@@ -51,9 +51,7 @@ internal static partial class Program
             return UsageError;
         }
 
-        Directory.SetCurrentDirectory(Path.Combine(GetEnvironmentVariable("GITHUB_WORKSPACE")!, workingDirectory));
-
-        return Process.Run(
+        return !TryEnterWorkspaceFolder(workingDirectory) ? UsageError : Process.Run(
             "dotnet",
             MergeProperties([
                 "sonarscanner", "begin",
@@ -80,7 +78,10 @@ internal static partial class Program
     /// <returns>The scanner's exit code.</returns>
     private static int End(string workingDirectory)
     {
-        Directory.SetCurrentDirectory(Path.Combine(GetEnvironmentVariable("GITHUB_WORKSPACE")!, workingDirectory));
+        if (!TryEnterWorkspaceFolder(workingDirectory))
+        {
+            return UsageError;
+        }
 
         var standIns = CreateFileBasedAppProjectStandIns();
         try
@@ -172,4 +173,22 @@ internal static partial class Program
     /// <param name="value">The switch value.</param>
     /// <returns>The switch, or nothing.</returns>
     private static string[] Switch(string name, string value) => value is "" ? [] : [name + value];
+
+    /// <summary>Makes a folder inside the workspace the current directory.</summary>
+    /// <param name="relative">The folder, relative to GITHUB_WORKSPACE.</param>
+    /// <returns>Whether the folder is inside the workspace.</returns>
+    private static bool TryEnterWorkspaceFolder(string relative)
+    {
+        var workspace = Path.GetFullPath(GetEnvironmentVariable("GITHUB_WORKSPACE")!);
+        var folder = Path.GetFullPath(relative, workspace);
+        var inside = Path.GetRelativePath(workspace, folder);
+        if (inside == ".." || inside.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) || Path.IsPathRooted(inside))
+        {
+            Console.WriteLine($"::error::The folder '{relative}' is outside the workspace.");
+            return false;
+        }
+
+        Directory.SetCurrentDirectory(folder);
+        return true;
+    }
 }

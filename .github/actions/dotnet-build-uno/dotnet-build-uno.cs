@@ -20,8 +20,9 @@ internal static partial class Program
     {
         if (args is ["restore", var restoreFolder, var restoreConfiguration, var restoreSolution])
         {
-            Directory.SetCurrentDirectory(Path.Combine(GetEnvironmentVariable("GITHUB_WORKSPACE")!, restoreFolder));
-            return Process.Run("dotnet", ["restore", $"-p:Configuration={restoreConfiguration}", .. Option(string.Empty, restoreSolution)]).ExitCode;
+            return TryEnterWorkspaceFolder(restoreFolder)
+                ? Process.Run("dotnet", ["restore", $"-p:Configuration={restoreConfiguration}", .. Option(string.Empty, restoreSolution)]).ExitCode
+                : UsageError;
         }
 
         if (args is not ["build", var srcFolder, var configuration, var solutionFile, var packageOutput])
@@ -30,15 +31,16 @@ internal static partial class Program
             return UsageError;
         }
 
-        Directory.SetCurrentDirectory(Path.Combine(GetEnvironmentVariable("GITHUB_WORKSPACE")!, srcFolder));
-        return Process.Run(
-            "msbuild",
-            [
-                "/t:build,pack", "/nowarn:MSB4011", "/maxcpucount", "/p:NoPackageAnalysis=true", "/verbosity:minimal",
-                $"/p:Configuration={configuration}",
-                .. Option("/p:PackageOutputPath=", packageOutput),
-                .. Option(string.Empty, solutionFile),
-            ]).ExitCode;
+        return TryEnterWorkspaceFolder(srcFolder)
+            ? Process.Run(
+                "msbuild",
+                [
+                    "/t:build,pack", "/nowarn:MSB4011", "/maxcpucount", "/p:NoPackageAnalysis=true", "/verbosity:minimal",
+                    $"/p:Configuration={configuration}",
+                    .. Option("/p:PackageOutputPath=", packageOutput),
+                    .. Option(string.Empty, solutionFile),
+                ]).ExitCode
+            : UsageError;
     }
 
     /// <summary>Builds an argument, leaving it out when the value is empty.</summary>
@@ -46,4 +48,22 @@ internal static partial class Program
     /// <param name="value">The value.</param>
     /// <returns>The argument, or nothing.</returns>
     private static string[] Option(string prefix, string value) => value is "" ? [] : [prefix + value];
+
+    /// <summary>Makes a folder inside the workspace the current directory.</summary>
+    /// <param name="relative">The folder, relative to GITHUB_WORKSPACE.</param>
+    /// <returns>Whether the folder is inside the workspace.</returns>
+    private static bool TryEnterWorkspaceFolder(string relative)
+    {
+        var workspace = Path.GetFullPath(GetEnvironmentVariable("GITHUB_WORKSPACE")!);
+        var folder = Path.GetFullPath(relative, workspace);
+        var inside = Path.GetRelativePath(workspace, folder);
+        if (inside == ".." || inside.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) || Path.IsPathRooted(inside))
+        {
+            Console.WriteLine($"::error::The folder '{relative}' is outside the workspace.");
+            return false;
+        }
+
+        Directory.SetCurrentDirectory(folder);
+        return true;
+    }
 }

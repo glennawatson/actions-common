@@ -1,6 +1,7 @@
 #!/usr/bin/env -S dotnet run --file
 #:property TargetFramework=net11.0
 #:property PublishAot=false
+#:package Refit
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
@@ -8,6 +9,7 @@
 
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Refit;
 
 return await Program.RunAsync(args).ConfigureAwait(false);
 
@@ -29,8 +31,17 @@ internal static partial class Program
     /// <summary>The package name prefix every Windows App Runtime version registers.</summary>
     private const string PackagePrefix = "Microsoft.WindowsAppRuntime.";
 
-    /// <summary>The client that downloads the installer.</summary>
-    private static readonly HttpClient Http = new();
+    /// <summary>Downloads the Windows App Runtime installer.</summary>
+    [Headers("User-Agent: glennawatson-actions-common")]
+    internal interface IDownloadApi
+    {
+        /// <summary>Opens a download as a stream.</summary>
+        /// <param name="url">The absolute URL.</param>
+        /// <param name="cancellationToken">The operation cancellation token.</param>
+        /// <returns>The response body.</returns>
+        [Get("")]
+        Task<Stream> StreamAsync([Url] Uri url, CancellationToken cancellationToken);
+    }
 
     /// <summary>Runs the install.</summary>
     /// <param name="args">The Windows App SDK major.minor version.</param>
@@ -141,12 +152,17 @@ internal static partial class Program
     private static async Task DownloadAsync(Uri source, string destination, CancellationToken cancellationToken)
     {
         Console.WriteLine($"Downloading {source}");
-        using var response = await Http.GetAsync(source, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        _ = response.EnsureSuccessStatusCode();
-        var file = File.Create(destination);
-        await using (file.ConfigureAwait(false))
+        var downloads = RestService.ForGenerated<IDownloadApi>(
+            source.GetLeftPart(UriPartial.Authority),
+            new RefitSettings { HttpMessageHandlerFactory = static () => new HttpRetryHandler(new()) { InnerHandler = new HttpClientHandler() } });
+        var download = await downloads.StreamAsync(source, cancellationToken).ConfigureAwait(false);
+        await using (download.ConfigureAwait(false))
         {
-            await response.Content.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
+            var file = File.Create(destination);
+            await using (file.ConfigureAwait(false))
+            {
+                await download.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
