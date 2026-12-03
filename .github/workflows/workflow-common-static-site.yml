@@ -1,0 +1,156 @@
+name: Common static site workflow
+
+permissions:
+  contents: read
+
+concurrency:
+  group: common-static-site-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+on:
+  workflow_call:
+    inputs:
+      builder:
+        type: string
+        required: true
+        description: 'Site builder relative to the repository root: a file-based app (.cs) or a project file.'
+
+      builderArguments:
+        type: string
+        default: 'build'
+        description: 'Arguments passed to the builder after --.'
+
+      configuration:
+        type: string
+        default: 'Release'
+        description: 'Build configuration for the builder.'
+
+      dotnetVersions:
+        type: string
+        default: '11.0.x'
+        description: 'Newline-separated list of .NET SDKs.'
+
+      outputFolder:
+        type: string
+        default: 'site'
+        description: 'Folder the builder writes the site to, relative to the repository root.'
+
+      lfs:
+        type: boolean
+        default: false
+        description: 'Check out Git LFS files, for sites that keep images in LFS.'
+
+      deploy:
+        type: boolean
+        default: false
+        description: 'Deploy the built site to Cloudflare Pages.'
+
+      cloudflareProjectName:
+        type: string
+        default: ''
+        description: 'Cloudflare Pages project to deploy to.'
+
+      cloudflareBranch:
+        type: string
+        default: 'main'
+        description: 'Pages branch for the upload. The project production branch makes a production deploy; any other value makes a preview.'
+
+      environment:
+        type: string
+        default: 'production'
+        description: 'GitHub environment that holds CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID for the deploy.'
+
+      environmentUrl:
+        type: string
+        default: ''
+        description: 'Address shown on the deployment.'
+
+      wranglerVersion:
+        type: string
+        # renovate: datasource=npm depName=wrangler
+        default: '4.170.0'
+        description: 'Wrangler CLI version for the deploy, pinned so a new release cannot change a deploy without a reviewed update.'
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          lfs: ${{ inputs.lfs }}
+          persist-credentials: false
+
+      - name: Checkout shared actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .actions-common
+          persist-credentials: false
+
+      - name: Setup .NET Environment
+        uses: ./.actions-common/.github/actions/dotnet-environment
+        with:
+          dotnet-versions: ${{ inputs.dotnetVersions }}
+          stamp-version: 'false'
+
+      - name: Build the site (file-based app)
+        if: endsWith(inputs.builder, '.cs')
+        env:
+          BUILDER: ${{ inputs.builder }}
+          CONFIGURATION: ${{ inputs.configuration }}
+          BUILDER_ARGUMENTS: ${{ inputs.builderArguments }}
+        run: dotnet run --file "$BUILDER" -c "$CONFIGURATION" -- $BUILDER_ARGUMENTS
+
+      - name: Build the site (project)
+        if: ${{ !endsWith(inputs.builder, '.cs') }}
+        env:
+          BUILDER: ${{ inputs.builder }}
+          CONFIGURATION: ${{ inputs.configuration }}
+          BUILDER_ARGUMENTS: ${{ inputs.builderArguments }}
+        run: dotnet run --project "$BUILDER" -c "$CONFIGURATION" -- $BUILDER_ARGUMENTS
+
+      - name: Upload the site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: site
+          path: ${{ inputs.outputFolder }}
+          include-hidden-files: false
+
+  # The environment's protection rules decide which refs may deploy, and it holds the Cloudflare secrets.
+  deploy:
+    name: Deploy to Cloudflare Pages
+    needs: build
+    if: inputs.deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ inputs.environmentUrl }}
+    steps:
+      - name: Download the site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: site
+          path: site
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+
+      # The secrets go in environment variables so they never appear on the command line.
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+          WRANGLER_VERSION: ${{ inputs.wranglerVersion }}
+          PROJECT_NAME: ${{ inputs.cloudflareProjectName }}
+          PAGES_BRANCH: ${{ inputs.cloudflareBranch }}
+        run: npx --yes "wrangler@$WRANGLER_VERSION" pages deploy site --project-name="$PROJECT_NAME" --branch="$PAGES_BRANCH"
