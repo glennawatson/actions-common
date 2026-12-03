@@ -1,8 +1,0 @@
-# Trusts glennawatson in the actions/unpinned-tag query: repositories reference this repo's
-# actions and reusable workflows @main on purpose. Actions from other owners are still reported.
-extensions:
-  - addsTo:
-      pack: codeql/actions-all
-      extensible: trustedActionsOwnerDataModel
-    data:
-      - ["glennawatson"]
