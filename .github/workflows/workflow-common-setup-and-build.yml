@@ -135,6 +135,16 @@ on:
         default: ''
         description: 'SonarCloud organization. Empty = the repository owner.'
 
+      sonarExclusions:
+        type: string
+        default: ''
+        description: 'Comma-separated globs for sonar.exclusions. Empty = flag omitted.'
+
+      sonarCoverageExclusions:
+        type: string
+        default: '**/*Tests/**,**/*Tests.cs,**/Generated/**'
+        description: 'Comma-separated globs for sonar.coverage.exclusions. Empty = flag omitted.'
+
     secrets:
       NuGetAPIKey:
         required: false
@@ -199,27 +209,75 @@ jobs:
     name: SonarCloud
     needs: changes
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.code != 'false' && needs.changes.outputs.sonar-configured == 'true' }}
-    uses: $/.github/workflows/workflow-common-sonarcloud.yml
-    with:
-      configuration: ${{ inputs.configuration }}
-      dotnetVersions: ${{ inputs.dotnetVersions }}
-      solutionFile: ${{ inputs.solutionFile }}
-      srcFolder: ${{ inputs.srcFolder }}
-      performTests: ${{ inputs.performTests }}
-      minverMinimumMajorMinor: ${{ inputs.minverMinimumMajorMinor }}
-      minverTagPrefix: ${{ inputs.minverTagPrefix }}
-      minverAutoIncrement: ${{ inputs.minverAutoIncrement }}
-      minverDefaultPreReleaseIdentifiers: ${{ inputs.minverDefaultPreReleaseIdentifiers }}
-      sonarProjectKey: ${{ inputs.sonarProjectKey || format('{0}_{1}', github.repository_owner, github.event.repository.name) }}
-      sonarOrganization: ${{ inputs.sonarOrganization || github.repository_owner }}
-      installWorkloads: ${{ inputs.installWorkloads }}
-      installWindowsAppRuntime: ${{ inputs.installWindowsAppRuntime }}
-      windowsAppRuntimeVersion: ${{ inputs.windowsAppRuntimeVersion }}
-      testTimeout: ${{ inputs.testTimeout }}
-      testProjects: ${{ inputs.testProjects }}
-      runsOn: ${{ needs.changes.outputs.analysis-runner }}
-    secrets:
+    runs-on: ${{ needs.changes.outputs.analysis-runner }}
+    env:
+      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
+      # Composite actions cannot declare secret inputs, so the sonarcloud action reads this from env.
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET Environment
+        id: environment
+        uses: $/.github/actions/dotnet-environment
+        with:
+          dotnet-versions: ${{ inputs.dotnetVersions }}
+          src-folder: ${{ inputs.srcFolder }}
+          solution-file: ${{ inputs.solutionFile }}
+          install-workloads: ${{ inputs.installWorkloads }}
+          minver-tag-prefix: ${{ inputs.minverTagPrefix }}
+          minver-minimum-major-minor: ${{ inputs.minverMinimumMajorMinor }}
+          minver-auto-increment: ${{ inputs.minverAutoIncrement }}
+          minver-default-pre-release-identifiers: ${{ inputs.minverDefaultPreReleaseIdentifiers }}
+
+      - name: SonarCloud begin
+        id: sonar-begin
+        uses: $/.github/actions/sonarcloud
+        with:
+          mode: begin
+          project-key: ${{ inputs.sonarProjectKey || format('{0}_{1}', github.repository_owner, github.event.repository.name) }}
+          organization: ${{ inputs.sonarOrganization || github.repository_owner }}
+          version: ${{ steps.environment.outputs.version-semver2 }}
+          exclusions: ${{ inputs.sonarExclusions }}
+          coverage-exclusions: ${{ inputs.sonarCoverageExclusions }}
+          working-directory: ${{ inputs.srcFolder }}
+
+      - name: Build
+        uses: $/.github/actions/dotnet-build
+        with:
+          configuration: ${{ inputs.configuration }}
+          src-folder: ${{ inputs.srcFolder }}
+          solution-file: ${{ inputs.solutionFile }}
+          create-packages: 'false'
+
+      - name: Install Windows App Runtime
+        if: inputs.installWindowsAppRuntime == true
+        uses: $/.github/actions/windows-app-runtime
+        with:
+          version: ${{ inputs.windowsAppRuntimeVersion }}
+
+      - name: Test
+        if: inputs.performTests == true
+        uses: $/.github/actions/dotnet-test
+        with:
+          configuration: ${{ inputs.configuration }}
+          src-folder: ${{ inputs.srcFolder }}
+          solution-file: ${{ inputs.solutionFile }}
+          enable-detailed-test-logging: ${{ inputs.enableDetailedTestLogging }}
+          test-timeout: ${{ inputs.testTimeout }}
+          test-projects: ${{ inputs.testProjects }}
+
+      - name: SonarCloud end
+        # A failed build or test still uploads partial analysis.
+        if: ${{ !cancelled() && steps.sonar-begin.outcome == 'success' }}
+        uses: $/.github/actions/sonarcloud
+        with:
+          mode: end
+          project-key: ${{ inputs.sonarProjectKey || format('{0}_{1}', github.repository_owner, github.event.repository.name) }}
+          working-directory: ${{ inputs.srcFolder }}
 
   # A change under .github alone skips the build. A skipped job still passes a required check.
   build-windows:

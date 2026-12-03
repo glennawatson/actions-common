@@ -35,7 +35,6 @@ Each workflow calls its internal actions with `$/` self-repository references (`
 | [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows and macOS when the change needs them. Runs SonarCloud and Snyk when their tokens are passed. |
 | [`workflow-common-build-and-test.yml`](.github/workflows/workflow-common-build-and-test.yml) | Builds and tests on one runner the caller names, for matrix legs. |
 | [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | CodeQL advanced setup for C# (a solution or file-based apps), JavaScript and TypeScript, and GitHub Actions, with `security-extended` queries. |
-| [`workflow-common-sonarcloud.yml`](.github/workflows/workflow-common-sonarcloud.yml) | Builds and tests inside a SonarCloud scan, including file-based apps. |
 | [`workflow-common-snyk.yml`](.github/workflows/workflow-common-snyk.yml) | Runs the Snyk scans. The shared build calls it when the Snyk secrets are present. |
 | [`workflow-common-scorecard.yml`](.github/workflows/workflow-common-scorecard.yml) | Runs OpenSSF Scorecard and uploads its results. |
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
@@ -87,7 +86,7 @@ comment and updates it on each run, so the build job needs `pull-requests: write
 ```
 
 The SonarCloud project key defaults to `<owner>_<repository>` and the organization to the owner. Set `sonarProjectKey`
-or `sonarOrganization` to change them. Both scans run on Ubuntu, Windows or macOS to match the projects' targets.
+or `sonarOrganization` to change them, and `sonarExclusions` or `sonarCoverageExclusions` to skip files. Both scans run on Ubuntu, Windows or macOS to match the projects' targets.
 
 Snyk findings and scan errors are advisory, and all Snyk scans skip fork pull requests. Same-repository pull requests
 publish to Snyk under a reference such as `pr-12`, and default-branch runs under the branch name.
