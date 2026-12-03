@@ -45,7 +45,7 @@ on:
       containerOnBuildRunner:
         type: boolean
         default: false
-        description: 'Scan the container on the caller’s existing Ubuntu build runner.'
+        description: 'Skip the container scan when the caller runs it separately.'
       commentResults:
         type: boolean
         default: false
@@ -68,6 +68,7 @@ jobs:
       code: ${{ steps.changes.outputs.code }}
       runner: ${{ steps.changes.outputs.analysis-runner }}
       configured: ${{ steps.changes.outcome == 'success' }}
+      container-runner: ${{ steps.container.outcome == 'success' }}
     env:
       SNYK_CONFIGURED: ${{ secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '' }}
     steps:
@@ -82,12 +83,25 @@ jobs:
         with:
           detect-analysis-runner: ${{ inputs.runsOn == '' }}
 
+      - name: Check whether the container scan needs a Linux runner
+        id: container
+        if: >-
+          ${{ steps.changes.outcome == 'success' && steps.changes.outputs.code != 'false' &&
+          !inputs.containerOnBuildRunner && (vars.SNYK_CONTAINER_DOCKERFILE != '' || hashFiles('Dockerfile') != '') &&
+          (startsWith(inputs.runsOn || steps.changes.outputs.analysis-runner, 'windows-') ||
+          startsWith(inputs.runsOn || steps.changes.outputs.analysis-runner, 'macos-')) }}
+        run: echo "The Docker image will be scanned on Ubuntu."
+
   scans:
-    name: Scan and report
+    name: ${{ matrix.scan == 'container' && 'Scan container image' || 'Scan and report' }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.configured == 'true' && needs.changes.outputs.code != 'false' }}
-    runs-on: ${{ inputs.runsOn || needs.changes.outputs.runner || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.scan == 'container' && 'ubuntu-latest' || inputs.runsOn || needs.changes.outputs.runner || 'ubuntu-latest' }}
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        scan: ${{ fromJSON(needs.changes.outputs.container-runner == 'true' && '["scans","container"]' || '["scans"]') }}
     env:
       SNYK_PR_COMMENT: ${{ github.event_name == 'pull_request' && inputs.commentResults }}
     steps:
@@ -103,11 +117,12 @@ jobs:
           dotnet-versions: ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
           solution-file: ${{ inputs.solutionFile }}
-          install-workloads: ${{ inputs.installWorkloads }}
+          install-workloads: ${{ matrix.scan == 'scans' && inputs.installWorkloads }}
           stamp-version: 'false'
 
       - name: Restore dependencies
         id: restore
+        if: matrix.scan == 'scans'
         shell: bash
         working-directory: ${{ inputs.srcFolder }}
         env:
@@ -118,7 +133,7 @@ jobs:
 
       - name: Find the restored NuGet assets
         id: assets
-        if: inputs.projectFile != ''
+        if: matrix.scan == 'scans' && inputs.projectFile != ''
         uses: $/.github/actions/resolve-nuget-assets
         with:
           project-file: ${{ inputs.projectFile }}
@@ -130,7 +145,7 @@ jobs:
         uses: $/.github/actions/setup-snyk
 
       - name: Scan dependency vulnerabilities and licenses (Snyk Open Source)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scan == 'scans' && steps.install.outcome == 'success' }}
         uses: $/.github/actions/scan-snyk
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
@@ -143,7 +158,7 @@ jobs:
           skip-reason: ${{ steps.restore.outcome != 'success' && 'NuGet restore did not complete.' || (inputs.projectFile != '' && steps.assets.outcome != 'success' && 'The restored assets could not be found.') || '' }}
 
       - name: Scan source code (Snyk Code)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scan == 'scans' && steps.install.outcome == 'success' }}
         uses: $/.github/actions/scan-snyk
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
@@ -153,7 +168,7 @@ jobs:
           skip-reason: ${{ vars.SNYK_CODE_ENABLED == 'false' && 'Snyk Code is disabled for this repository.' || '' }}
 
       - name: Scan for hardcoded credentials (Snyk Secrets)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scan == 'scans' && steps.install.outcome == 'success' }}
         uses: $/.github/actions/scan-snyk
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
@@ -163,7 +178,7 @@ jobs:
           skip-reason: ${{ vars.SNYK_SECRETS_ENABLED != 'true' && 'Snyk Secrets is not enabled for this repository.' || '' }}
 
       - name: Scan infrastructure definitions (Snyk IaC)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.scan == 'scans' && steps.install.outcome == 'success' }}
         uses: $/.github/actions/scan-snyk
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
@@ -174,7 +189,9 @@ jobs:
           skip-reason: ${{ vars.SNYK_IAC_PATH == '' && hashFiles('**/*.tf', '**/*.tf.json') == '' && 'No Terraform files or configured IaC path.' || '' }}
 
       - name: Scan the container image (Snyk Container)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && steps.install.outcome == 'success' &&
+          (matrix.scan == 'container' || needs.changes.outputs.container-runner != 'true') }}
         uses: $/.github/actions/scan-snyk
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
@@ -183,14 +200,14 @@ jobs:
           mode: container
           target: ${{ format('./{0}', vars.SNYK_CONTAINER_CONTEXT || '.') }}
           option: ${{ format('./{0}', vars.SNYK_CONTAINER_DOCKERFILE || 'Dockerfile') }}
-          skip-reason: ${{ (vars.SNYK_CONTAINER_DOCKERFILE == '' && hashFiles('Dockerfile') == '' && 'No Dockerfile.') || (inputs.containerOnBuildRunner && 'See the existing Ubuntu build job for this scan.') || (runner.os != 'Linux' && 'Building the image requires a Linux runner.') || '' }}
+          skip-reason: ${{ (vars.SNYK_CONTAINER_DOCKERFILE == '' && hashFiles('Dockerfile') == '' && 'No Dockerfile.') || (inputs.containerOnBuildRunner && 'The caller runs the container scan separately.') || (runner.os != 'Linux' && 'Building the image requires a Linux runner.') || '' }}
 
       - name: Save results for the pull request comment
         if: ${{ !cancelled() && env.SNYK_PR_COMMENT == 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: snyk-pr-report-scans
+          name: snyk-pr-report-${{ matrix.scan }}
           path: ${{ runner.temp }}/snyk-pr-report/*.md
           if-no-files-found: ignore
           overwrite: true
