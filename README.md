@@ -36,7 +36,7 @@ Each workflow checks out this repository at `job.workflow_sha`, so its internal 
 | [`workflow-common-build-and-test.yml`](.github/workflows/workflow-common-build-and-test.yml) | Builds and tests on one runner the caller names, for matrix legs. |
 | [`workflow-common-aot-smoke.yml`](.github/workflows/workflow-common-aot-smoke.yml) | Publishes Native AOT smoke apps per runtime and runs them. |
 | [`workflow-common-device-tests.yml`](.github/workflows/workflow-common-device-tests.yml) | Runs device test projects. |
-| [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | CodeQL advanced setup for C#, JavaScript and TypeScript, and GitHub Actions, with `security-extended` queries. |
+| [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | CodeQL advanced setup for C# (a solution or file-based apps), JavaScript and TypeScript, and GitHub Actions, with `security-extended` queries. |
 | [`workflow-common-sonarcloud.yml`](.github/workflows/workflow-common-sonarcloud.yml) | Builds and tests inside a SonarCloud scan, including file-based apps. |
 | [`workflow-common-scorecard.yml`](.github/workflows/workflow-common-scorecard.yml) | Runs OpenSSF Scorecard and uploads its results. |
 | [`workflow-common-static-site.yml`](.github/workflows/workflow-common-static-site.yml) | Builds a static site with a .NET builder and optionally deploys it to Cloudflare Pages. |
@@ -54,6 +54,7 @@ Each workflow checks out this repository at `job.workflow_sha`, so its internal 
 | --- | --- |
 | [`dotnet-environment`](.github/actions/dotnet-environment) | Sets up the .NET SDK, optional workloads and MinVer version stamping. |
 | [`dotnet-build`](.github/actions/dotnet-build) | Restores, builds and optionally packs with the dotnet CLI. |
+| [`dotnet-build-file-based-apps`](.github/actions/dotnet-build-file-based-apps) | Builds every C# file-based app that matches a set of globs. |
 | [`dotnet-build-uno`](.github/actions/dotnet-build-uno) | Builds and packs Uno projects with MSBuild on Windows. |
 | [`dotnet-test`](.github/actions/dotnet-test) | Runs tests on Microsoft.Testing.Platform with native coverage. |
 | [`detect-changes`](.github/actions/detect-changes) | Reports changes to workflows, code and projects with Apple targets. |

@@ -23,20 +23,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: Setup .NET Environment
+        uses: ./.github/actions/dotnet-environment
         with:
-          dotnet-version: 11.0.x
+          stamp-version: 'false'
 
       - name: Build every action's C# app
-        shell: bash
-        run: |
-          failed=()
-          for app in .github/actions/*/*.cs; do
-            echo "::group::$app"
-            dotnet build "$app" || failed+=("$app")
-            echo "::endgroup::"
-          done
-          for app in "${failed[@]}"; do
-            echo "::error file=$app::$app does not build"
-          done
-          test ${#failed[@]} -eq 0
+        uses: ./.github/actions/dotnet-build-file-based-apps
+        with:
+          apps: .github/actions/*/*.cs
+          configuration: Debug

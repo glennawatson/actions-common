@@ -25,8 +25,8 @@ jobs:
       security-events: write
     uses: ./.github/workflows/workflow-common-codeql.yml
     with:
-      # The C# here is file-based apps under .github/actions with no solution, so CodeQL reads the source without a build.
+      # The C# here is the file-based apps behind each action, with no solution.
       analyzeCSharp: true
-      csharpBuildMode: none
+      csharpFileBasedApps: .github/actions/*/*.cs
       csharpRunsOn: ubuntu-latest
       analyzeActions: true
