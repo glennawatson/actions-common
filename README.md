@@ -104,16 +104,6 @@ with the same `actions-common` SHA:
     uses: glennawatson/actions-common/.github/workflows/workflow-common-snyk-pr-comment.yml@<sha> # main
 ```
 
-### Benchmarks
-
-| Action | What it does |
-| --- | --- |
-| [`dotnet-benchmarks`](.github/actions/dotnet-benchmarks) | Checks out a commit and runs BenchmarkDotNet projects. |
-| [`benchmark-run`](.github/actions/benchmark-run) | Runs each BenchmarkDotNet project and exports its reports. |
-| [`benchmark-validate`](.github/actions/benchmark-validate) | Fails when no report exists or a row measured as NA. |
-| [`benchmark-compare`](.github/actions/benchmark-compare) | Compares two result sets by their confidence intervals. |
-| [`benchmark-summary`](.github/actions/benchmark-summary) | Adds the reports to the run summary within its size limit. |
-
 ### Versioning and release
 
 | Action | What it does |
