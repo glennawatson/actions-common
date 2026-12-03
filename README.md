@@ -49,10 +49,8 @@ Each workflow calls its internal actions with `$/` self-repository references (`
 | [`dotnet-environment`](.github/actions/dotnet-environment) | Sets up the .NET SDK, optional workloads and MinVer version stamping. |
 | [`dotnet-build`](.github/actions/dotnet-build) | Restores, builds and optionally packs with the dotnet CLI. |
 | [`dotnet-build-file-based-apps`](.github/actions/dotnet-build-file-based-apps) | Builds every C# file-based app that matches a set of globs. |
-| [`dotnet-build-uno`](.github/actions/dotnet-build-uno) | Builds and packs Uno projects with MSBuild on Windows. |
 | [`dotnet-test`](.github/actions/dotnet-test) | Runs tests on Microsoft.Testing.Platform with native coverage. |
 | [`detect-changes`](.github/actions/detect-changes) | Reports changes to workflows, code and projects with Apple targets. |
-| [`windows-app-runtime`](.github/actions/windows-app-runtime) | Installs the Windows App SDK runtime for WinUI test hosts. |
 
 ### Analysis and coverage
 

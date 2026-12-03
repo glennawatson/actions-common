@@ -70,32 +70,6 @@ on:
         default: false
         description: 'If true, run workload restore (all OSes)'
 
-      useUNO:
-        type: boolean
-        default: false
-        description: 'Enable UNO-specific steps on Windows (msbuild/pack flow)'
-
-      msbuildSolutionFile:
-        type: string
-        default: ''
-        description: 'Optional solution or solution filter, relative to srcFolder, whose projects need MSBuild (e.g. Uno.Sdk projects). It builds and tests in its own Windows job with MSBuild while solutionFile keeps the dotnet flow on every OS. Empty = no MSBuild job.'
-
-      msbuildPerformTests:
-        type: boolean
-        default: true
-        description: 'Run tests in the MSBuild job. Set false when msbuildSolutionFile holds no test project, since dotnet test fails when it finds none.'
-
-      installWindowsAppRuntime:
-        type: boolean
-        default: false
-        description: 'If true, install the Windows App SDK runtime on the Windows runner (needed to run WinUI tests)'
-
-      windowsAppRuntimeVersion:
-        type: string
-        # renovate: datasource=nuget depName=Microsoft.WindowsAppSDK
-        default: '2.5'
-        description: 'Windows App SDK major.minor whose runtime to install when installWindowsAppRuntime is true'
-
       mergedCoverageArtifactName:
         type: string
         default: 'coverage-all'
@@ -172,7 +146,7 @@ jobs:
       # Job conditions cannot read secrets. Pass only whether they are present.
       snyk-configured: ${{ secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '' }}
       sonar-configured: ${{ secrets.SONAR_TOKEN != '' }}
-      analysis-runner: ${{ (inputs.useUNO || inputs.installWindowsAppRuntime) && 'windows-latest' || steps.changes.outputs.analysis-runner || 'ubuntu-latest' }}
+      analysis-runner: ${{ steps.changes.outputs.analysis-runner || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -184,7 +158,7 @@ jobs:
         uses: $/.github/actions/detect-changes
         with:
           checkout: 'false'
-          detect-analysis-runner: ${{ (secrets.SONAR_TOKEN != '' || (secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '')) && !inputs.useUNO && !inputs.installWindowsAppRuntime }}
+          detect-analysis-runner: ${{ secrets.SONAR_TOKEN != '' || (secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '') }}
 
   snyk:
     name: Snyk
@@ -253,12 +227,6 @@ jobs:
           solution-file: ${{ inputs.solutionFile }}
           create-packages: 'false'
 
-      - name: Install Windows App Runtime
-        if: inputs.installWindowsAppRuntime == true
-        uses: $/.github/actions/windows-app-runtime
-        with:
-          version: ${{ inputs.windowsAppRuntimeVersion }}
-
       - name: Test
         if: inputs.performTests == true
         uses: $/.github/actions/dotnet-test
@@ -307,30 +275,13 @@ jobs:
           minver-auto-increment: ${{ inputs.minverAutoIncrement }}
           minver-default-pre-release-identifiers: ${{ inputs.minverDefaultPreReleaseIdentifiers }}
 
-      - name: Build (dotnet)
-        if: inputs.useUNO == false
+      - name: Build
         uses: $/.github/actions/dotnet-build
         with:
           configuration: ${{ inputs.configuration }}
           src-folder: ${{ inputs.srcFolder }}
           solution-file: ${{ inputs.solutionFile }}
           create-packages: 'false'
-
-      - name: Build (UNO)
-        if: inputs.useUNO == true
-        uses: $/.github/actions/dotnet-build-uno
-        with:
-          configuration: ${{ inputs.configuration }}
-          src-folder: ${{ inputs.srcFolder }}
-          solution-file: ${{ inputs.solutionFile }}
-
-      # WinUI test hosts need the Windows App SDK runtime, an MSIX framework package neither workloads nor the image
-      # provide. Without it they run no tests and exit with 0x80670016.
-      - name: Install Windows App Runtime
-        if: inputs.installWindowsAppRuntime == true
-        uses: $/.github/actions/windows-app-runtime
-        with:
-          version: ${{ inputs.windowsAppRuntimeVersion }}
 
       - name: Test
         if: inputs.performTests == true
@@ -432,49 +383,6 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
-  # Projects that only MSBuild can build, such as Uno.Sdk projects, build and test here so the rest keep the dotnet flow.
-  build-msbuild:
-    needs: changes
-    if: ${{ !cancelled() && inputs.msbuildSolutionFile != '' && needs.changes.outputs.code != 'false' }}
-    runs-on: windows-latest
-    env:
-      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-
-      - name: Setup .NET Environment
-        uses: $/.github/actions/dotnet-environment
-        with:
-          dotnet-versions: ${{ inputs.dotnetVersions }}
-          src-folder: ${{ inputs.srcFolder }}
-          solution-file: ${{ inputs.msbuildSolutionFile }}
-          install-workloads: ${{ inputs.installWorkloads }}
-          minver-tag-prefix: ${{ inputs.minverTagPrefix }}
-          minver-minimum-major-minor: ${{ inputs.minverMinimumMajorMinor }}
-          minver-auto-increment: ${{ inputs.minverAutoIncrement }}
-          minver-default-pre-release-identifiers: ${{ inputs.minverDefaultPreReleaseIdentifiers }}
-
-      - name: Build (MSBuild)
-        uses: $/.github/actions/dotnet-build-uno
-        with:
-          configuration: ${{ inputs.configuration }}
-          src-folder: ${{ inputs.srcFolder }}
-          solution-file: ${{ inputs.msbuildSolutionFile }}
-
-      - name: Test
-        if: inputs.performTests == true && inputs.msbuildPerformTests == true
-        uses: $/.github/actions/dotnet-test
-        with:
-          configuration: ${{ inputs.configuration }}
-          src-folder: ${{ inputs.srcFolder }}
-          solution-file: ${{ inputs.msbuildSolutionFile }}
-          enable-detailed-test-logging: ${{ inputs.enableDetailedTestLogging }}
-          test-timeout: ${{ inputs.testTimeout }}
-          artifact-suffix: '-msbuild'
-
   collect-coverage:
     permissions:
       contents: read
@@ -482,8 +390,7 @@ jobs:
     needs:
       - build-windows
       - build-unix
-      - build-msbuild
-    if: ${{ !cancelled() && inputs.performTests == true && needs.build-windows.result == 'success' && needs.build-unix.result == 'success' && (needs.build-msbuild.result == 'success' || needs.build-msbuild.result == 'skipped') }}
+    if: ${{ !cancelled() && inputs.performTests == true && needs.build-windows.result == 'success' && needs.build-unix.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (for PR summary context)

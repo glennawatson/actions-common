@@ -23,8 +23,8 @@ runs:
   using: composite
   steps:
     # SOLUTION_FILE stays unquoted so an empty value passes no argument.
-    # Restore in the build configuration: a package reference can depend on it, as Uno.Sdk's DevServer does on
-    # Optimize, and a Debug restore followed by a Release build imports the wrong package targets.
+    # Restore in the build configuration: a package reference can depend on it, and a Debug restore followed by a
+    # Release build imports the wrong package targets.
     - name: Restore NuGet packages
       shell: bash
       env:
