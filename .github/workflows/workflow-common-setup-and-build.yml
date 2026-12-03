@@ -43,7 +43,7 @@ on:
       includeMacOS:
         type: boolean
         default: false
-        description: 'Also build on macOS for Apple targets or Mac-specific tests'
+        description: 'Force a macOS build on code changes. macOS is detected automatically by default.'
 
       minverMinimumMajorMinor:
         type: string
@@ -134,11 +134,12 @@ on:
         description: 'Token for uploading coverage reports to Codecov'
 
 jobs:
+  # Other events have no comparison, so detect-changes reports code changes and scans every project for macOS.
   changes:
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      macos: ${{ steps.changes.outputs.macos }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -239,7 +240,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.includeMacOS && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(needs.changes.outputs.code != 'false' && (needs.changes.outputs.macos == 'true' || inputs.includeMacOS) && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     env:
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
     steps:
@@ -343,7 +344,6 @@ jobs:
           test-timeout: ${{ inputs.testTimeout }}
           artifact-suffix: '-msbuild'
 
-  # The results are checked directly because the changes job skips on events other than push and pull_request.
   collect-coverage:
     permissions:
       contents: read
