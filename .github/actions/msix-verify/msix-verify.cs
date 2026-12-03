@@ -82,6 +82,8 @@ internal static partial class Program
     {
         var lookup = WindowsPowerShell($"(Get-AppxPackage -Name $env:{IdentityVariable}).InstallLocation");
         lookup.Environment[IdentityVariable] = identity;
+        lookup.RedirectStandardOutput = true;
+        lookup.RedirectStandardError = true;
         var location = await Process.RunAndCaptureTextAsync(lookup, cancellationToken).ConfigureAwait(false);
         var installLocation = location.StandardOutput.Trim();
         if (location.ExitStatus.ExitCode != 0 || installLocation is "")

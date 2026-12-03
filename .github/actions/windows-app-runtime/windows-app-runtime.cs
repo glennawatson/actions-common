@@ -87,6 +87,8 @@ internal static partial class Program
     {
         var lookup = PowerShell($"(Get-AppxPackage -Name $env:{PackageNameVariable}).PackageFullName");
         lookup.Environment[PackageNameVariable] = packageName;
+        lookup.RedirectStandardOutput = true;
+        lookup.RedirectStandardError = true;
         var result = await Process.RunAndCaptureTextAsync(lookup, cancellationToken).ConfigureAwait(false);
         return result.ExitStatus.ExitCode == 0 && result.StandardOutput.Trim() is not "";
     }
