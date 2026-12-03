@@ -35,7 +35,6 @@ Each workflow calls its internal actions with `$/` self-repository references (`
 | [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows and macOS when the change needs them. |
 | [`workflow-common-build-and-test.yml`](.github/workflows/workflow-common-build-and-test.yml) | Builds and tests on one runner the caller names, for matrix legs. |
 | [`workflow-common-aot-smoke.yml`](.github/workflows/workflow-common-aot-smoke.yml) | Publishes Native AOT smoke apps per runtime and runs them. |
-| [`workflow-common-device-tests.yml`](.github/workflows/workflow-common-device-tests.yml) | Runs device test projects. |
 | [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | CodeQL advanced setup for C# (a solution or file-based apps), JavaScript and TypeScript, and GitHub Actions, with `security-extended` queries. |
 | [`workflow-common-sonarcloud.yml`](.github/workflows/workflow-common-sonarcloud.yml) | Builds and tests inside a SonarCloud scan, including file-based apps. |
 | [`workflow-common-snyk.yml`](.github/workflows/workflow-common-snyk.yml) | Runs the Snyk scans. The shared build calls it when the Snyk secrets are present. |
