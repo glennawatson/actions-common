@@ -34,17 +34,13 @@ Each workflow calls its internal actions with `$/` self-repository references (`
 | --- | --- |
 | [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows and macOS when the change needs them. |
 | [`workflow-common-build-and-test.yml`](.github/workflows/workflow-common-build-and-test.yml) | Builds and tests on one runner the caller names, for matrix legs. |
-| [`workflow-common-aot-smoke.yml`](.github/workflows/workflow-common-aot-smoke.yml) | Publishes Native AOT smoke apps per runtime and runs them. |
 | [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | CodeQL advanced setup for C# (a solution or file-based apps), JavaScript and TypeScript, and GitHub Actions, with `security-extended` queries. |
 | [`workflow-common-sonarcloud.yml`](.github/workflows/workflow-common-sonarcloud.yml) | Builds and tests inside a SonarCloud scan, including file-based apps. |
 | [`workflow-common-snyk.yml`](.github/workflows/workflow-common-snyk.yml) | Runs the Snyk scans. The shared build calls it when the Snyk secrets are present. |
 | [`workflow-common-snyk-pr-comment.yml`](.github/workflows/workflow-common-snyk-pr-comment.yml) | Posts or updates one pull request comment with the Snyk results. |
 | [`workflow-common-scorecard.yml`](.github/workflows/workflow-common-scorecard.yml) | Runs OpenSSF Scorecard and uploads its results. |
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
-| [`workflow-common-release-unsigned.yml`](.github/workflows/workflow-common-release-unsigned.yml) | Builds and releases packages without signing. |
 | [`workflow-common-create-release.yml`](.github/workflows/workflow-common-create-release.yml) | Creates a GitHub release. |
-| [`workflow-common-publish-github-packages.yml`](.github/workflows/workflow-common-publish-github-packages.yml) | Publishes packages to GitHub Packages. |
-| [`workflow-common-publicapi-apple-baselines.yml`](.github/workflows/workflow-common-publicapi-apple-baselines.yml) | Regenerates PublicAPI baselines for Apple targets on macOS. |
 
 ## Composite actions
 
@@ -59,8 +55,6 @@ Each workflow calls its internal actions with `$/` self-repository references (`
 | [`dotnet-test`](.github/actions/dotnet-test) | Runs tests on Microsoft.Testing.Platform with native coverage. |
 | [`detect-changes`](.github/actions/detect-changes) | Reports changes to workflows, code and projects with Apple targets. |
 | [`windows-app-runtime`](.github/actions/windows-app-runtime) | Installs the Windows App SDK runtime for WinUI test hosts. |
-| [`aot-smoke-run`](.github/actions/aot-smoke-run) | Runs a Native AOT smoke executable and fails on a non-zero exit. |
-| [`publicapi-regenerate`](.github/actions/publicapi-regenerate) | Regenerates PublicApiSharp baselines for every buildable target. |
 
 ### Analysis and coverage
 
@@ -130,7 +124,6 @@ with the same `actions-common` SHA:
 | [`release-tag-resolve`](.github/actions/release-tag-resolve) | Resolves the built commit and the release tag. |
 | [`simplysign`](.github/actions/simplysign) | Signs executables, installers, NuGet packages and RPMs with a Certum cloud certificate. |
 | [`github-release-create`](.github/actions/github-release-create) | Creates a GitHub release and attaches the signed files. |
-| [`github-packages-push`](.github/actions/github-packages-push) | Pushes packages to the owner's GitHub Packages feed. |
 
 ### Installers and packages
 
@@ -143,7 +136,6 @@ with the same `actions-common` SHA:
 | Linux `.deb` | [`deb-build`](.github/actions/deb-build) | [`deb-verify`](.github/actions/deb-verify) |
 | Linux `.rpm` | [`rpm-build`](.github/actions/rpm-build) | [`rpm-verify`](.github/actions/rpm-verify) |
 | Linux AppImage | [`appimage-build`](.github/actions/appimage-build) | [`appimage-verify`](.github/actions/appimage-verify) |
-| Arch Linux AUR | [`aur-build`](.github/actions/aur-build) | |
 | `.zip` | [`zip-build`](.github/actions/zip-build) | |
 
 ## How the actions are written
