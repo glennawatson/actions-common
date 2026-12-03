@@ -39,7 +39,6 @@ Each workflow checks out this repository at `job.workflow_sha`, so its internal 
 | [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | CodeQL advanced setup for C# (a solution or file-based apps), JavaScript and TypeScript, and GitHub Actions, with `security-extended` queries. |
 | [`workflow-common-sonarcloud.yml`](.github/workflows/workflow-common-sonarcloud.yml) | Builds and tests inside a SonarCloud scan, including file-based apps. |
 | [`workflow-common-scorecard.yml`](.github/workflows/workflow-common-scorecard.yml) | Runs OpenSSF Scorecard and uploads its results. |
-| [`workflow-common-cloudflare-pages-deploy.yml`](.github/workflows/workflow-common-cloudflare-pages-deploy.yml) | Deploys a static site to Cloudflare Pages. It generates the site with the .NET builder in a job without secrets, then deploys it from a job in the protected environment. Never runs on pull requests; compile the builder in CI with `workflow-common-setup-and-build.yml`. |
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
 | [`workflow-common-release-unsigned.yml`](.github/workflows/workflow-common-release-unsigned.yml) | Builds and releases packages without signing. |
 | [`workflow-common-create-release.yml`](.github/workflows/workflow-common-create-release.yml) | Creates a GitHub release. |
