@@ -21,12 +21,17 @@ jobs:
     uses: glennawatson/actions-common/.github/workflows/workflow-common-setup-and-build.yml@<commit-sha> # main
     with:
       solutionFile: MyProject.slnx
-      dotnetVersions: |
-        10.0.x
-        11.0.x
 ```
 
 Each workflow calls its internal actions with `$/` self-repository references (`uses: $/.github/actions/dotnet-environment`). GitHub resolves them to this repository at the commit you pinned, so they always match the workflow, and nothing is checked out into your workspace.
+
+The shared build always builds on Linux and Windows. It builds all frameworks declared by the solution, including
+`net10.0` and `net11.0`. Standard build jobs install both SDKs; action-only jobs use .NET 11. Use `dotnetVersions` to
+add SDKs or list them explicitly. Identical version entries are installed once. Windows builds use the
+runner's existing .NET Framework 4.7 through 4.8.1 targeting packs for projects that declare those targets.
+
+This repository's CI builds its .NET 11 file-based action apps on Linux and Windows. CodeQL traces the Linux build
+and analyzes workflow YAML in parallel. Both builds and both analyses must pass `ci-result`.
 
 ## Reusable workflows
 
