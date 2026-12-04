@@ -36,7 +36,7 @@ on:
       dotnetVersions:
         type: string
         default: ''
-        description: 'Newline-separated .NET SDK versions to install'
+        description: 'Extra SDKs to install alongside .NET 10 and 11, one per line.'
       minverTagPrefix:
         type: string
         default: ''
@@ -84,7 +84,9 @@ jobs:
       - name: Setup .NET Environment
         uses: $/.github/actions/dotnet-environment
         with:
-          dotnet-versions: ${{ inputs.dotnetVersions }}
+          dotnet-versions: |
+            10.0.x
+            ${{ inputs.dotnetVersions }}
           src-folder: ${{ inputs.srcFolder }}
           solution-file: ${{ inputs.solutionFile }}
           minver-tag-prefix: ${{ inputs.minverTagPrefix }}

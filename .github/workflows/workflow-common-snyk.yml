@@ -123,13 +123,12 @@ jobs:
       - name: Restore dependencies
         id: restore
         if: matrix.scan == 'scans'
-        shell: bash
-        working-directory: ${{ inputs.srcFolder }}
-        env:
-          RESTORE_TARGET: ${{ inputs.projectFile || inputs.solutionFile }}
-        run: |
-          dotnet --version
-          dotnet restore ${RESTORE_TARGET:+"$RESTORE_TARGET"}
+        uses: $/.github/actions/dotnet-build
+        with:
+          src-folder: ${{ inputs.srcFolder }}
+          solution-file: ${{ inputs.projectFile || inputs.solutionFile }}
+          configuration: ''
+          restore-only: 'true'
 
       - name: Find the restored NuGet assets
         id: assets

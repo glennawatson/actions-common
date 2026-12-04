@@ -12,14 +12,55 @@ on:
 permissions:
   contents: read
 
+env:
+  ACTION_APPS: .github/actions/*/*.cs
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: Build action apps
+  # Keep the CodeQL job IDs and categories stable for code scanning merge protection.
+  analyze-csharp:
+    name: Build action apps (Linux) and analyze C#
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET Environment
+        uses: ./.github/actions/dotnet-environment
+        with:
+          stamp-version: 'false'
+
+      # CodeQL's buildless mode skips the file-based apps under .github.
+      - name: Initialize CodeQL for C#
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: csharp
+          build-mode: manual
+          queries: security-extended
+
+      - name: Build every action's C# app
+        uses: ./.github/actions/dotnet-build-file-based-apps
+        with:
+          apps: ${{ env.ACTION_APPS }}
+
+      - name: Analyze C# with CodeQL
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: /language:csharp
+
+  build-windows:
+    name: Build action apps (Windows)
+    runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,33 +75,41 @@ jobs:
       - name: Build every action's C# app
         uses: ./.github/actions/dotnet-build-file-based-apps
         with:
-          apps: .github/actions/*/*.cs
-          configuration: Debug
+          apps: ${{ env.ACTION_APPS }}
 
-  codeql:
-    name: CodeQL
+  analyze-actions:
+    name: Analyze GitHub Actions with CodeQL
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
       packages: read
       security-events: write
-    uses: ./.github/workflows/workflow-common-codeql.yml
-    with:
-      # The C# here is the file-based apps behind each action, with no solution.
-      analyzeCSharp: true
-      csharpFileBasedApps: .github/actions/*/*.cs
-      csharpRunsOn: ubuntu-latest
-      analyzeActions: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-  # The branch ruleset requires only this check. It waits for every other job and fails when any of them
-  # failed or was cancelled, so skipped jobs count correctly and a new job needs no ruleset change.
+      - name: Initialize CodeQL for GitHub Actions
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: actions
+          queries: security-extended
+
+      - name: Analyze GitHub Actions with CodeQL
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: /language:actions
+
+  # The branch ruleset requires this check. Neither build nor either CodeQL analysis can be skipped.
   ci-result:
     name: ci-result
     if: always()
-    needs: [build, codeql]
+    needs: [analyze-csharp, build-windows, analyze-actions]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Fail when a job failed or was cancelled
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      - name: Require both builds and both CodeQL analyses
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: exit 1

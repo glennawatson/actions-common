@@ -77,7 +77,7 @@ runs:
         retention-days: 3
 
     - name: Upload MTP diagnostic logs
-      if: always() && inputs.upload-test-artifacts == 'true' && inputs.enable-detailed-test-logging == 'true'
+      if: (failure() || cancelled()) && inputs.upload-test-artifacts == 'true' && inputs.enable-detailed-test-logging == 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: mtp-diagnostic-logs-${{ runner.os }}${{ inputs.artifact-suffix }}
