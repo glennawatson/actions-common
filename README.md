@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/glennawatson/actions-common/actions/workflows/ci.yml/badge.svg)](https://github.com/glennawatson/actions-common/actions/workflows/ci.yml)
 [![CodeQL](https://img.shields.io/badge/CodeQL-C%23%20%7C%20Actions-2088FF?logo=github)](https://github.com/glennawatson/actions-common/security/code-scanning)
-[![License: MIT](https://img.shields.io/github/license/glennawatson/actions-common)](LICENSE)
+[![License: MIT](https://img.shields.io/github/license/glennawatson/actions-common)](LICENSE.md)
 [![Last commit](https://img.shields.io/github/last-commit/glennawatson/actions-common)](https://github.com/glennawatson/actions-common/commits/main)
 [![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen?logo=renovatebot)](.github/renovate.json)
 [![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
@@ -149,4 +149,4 @@ Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+The repository is [MIT licensed](LICENSE.md). See [third-party licenses](THIRDPARTY_LICENSE.md) for OpenMcdf.

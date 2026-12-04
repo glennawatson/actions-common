@@ -1,0 +1,5 @@
+version: v1.19.0
+ignore:
+  'snyk:lic:nuget:openmcdf:MPL-2.0':
+    - 'OpenMcdf@3.4.0':
+        reason: 'Accepted for this MSI build tool only. OpenMcdf is not bundled into the installer. See THIRDPARTY_LICENSE.md for the license and source.'
