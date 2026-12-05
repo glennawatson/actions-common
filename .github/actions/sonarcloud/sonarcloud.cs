@@ -67,6 +67,10 @@ internal static partial class Program
                 $"/d:sonar.host.url={hostUrl}",
                 $"/d:sonar.token={GetEnvironmentVariable(TokenVariable)}",
                 "/d:sonar.scanner.skipJreProvisioning=true",
+
+                // Analyzers a project wants already run in its own build and fail it there; Sonar re-reporting them only adds noise.
+                "/d:sonar.cs.roslyn.ignoreIssues=true",
+                "/d:sonar.vbnet.roslyn.ignoreIssues=true",
                 $"/d:sonar.cs.cobertura.reportsPaths={coverageGlob}",
                 .. IgnoreRuleSwitches(ignoreRules),
                 .. Switch("/d:sonar.exclusions=", exclusions),

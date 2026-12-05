@@ -9,6 +9,10 @@ inputs:
     description: 'Build configuration.'
     required: false
     default: 'Release'
+  sonarqube-temp-path:
+    description: 'The .sonarqube folder of a running SonarScanner analysis, so the builds are analysed. Empty when no analysis is running.'
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -18,6 +22,7 @@ runs:
       env:
         APPS: ${{ inputs.apps }}
         CONFIGURATION: ${{ inputs.configuration }}
+        SONARQUBE_TEMP_PATH: ${{ inputs.sonarqube-temp-path }}
       # Runs from the temp folder so this action's own app does not pick up the caller's Directory.Build.props.
       working-directory: ${{ runner.temp }}
-      run: dotnet run --file "$GITHUB_ACTION_PATH/dotnet-build-file-based-apps.cs" -- "$GITHUB_WORKSPACE" "$APPS" "$CONFIGURATION"
+      run: dotnet run --file "$GITHUB_ACTION_PATH/dotnet-build-file-based-apps.cs" -- "$GITHUB_WORKSPACE" "$APPS" "$CONFIGURATION" "$SONARQUBE_TEMP_PATH"
