@@ -1,0 +1,99 @@
+name: Common SonarCloud analysis of file-based apps
+
+# For repositories whose C# is file-based apps (dotnet run app.cs) rather than a solution. The scanner wraps the
+# build, so every app is compiled and analysed; a missing token fails the job instead of skipping the analysis.
+
+on:
+  workflow_call:
+    inputs:
+      apps:
+        type: string
+        default: ''
+        description: 'Newline-separated globs, relative to the repository root, of the .cs apps to build. Leave empty when buildScript is set.'
+      buildScript:
+        type: string
+        default: ''
+        description: 'A file-based app, relative to the repository root, that builds the apps itself. Used instead of apps.'
+      buildScriptArguments:
+        type: string
+        default: ''
+        description: 'Space-separated arguments passed to buildScript.'
+      dotnetVersions:
+        type: string
+        default: ''
+        description: 'Newline-separated .NET SDK versions to install. Empty uses the defaults of the dotnet-environment action.'
+      sonarProjectKey:
+        type: string
+        default: ''
+        description: 'SonarCloud project key. Empty = <owner>_<repository>.'
+      sonarOrganization:
+        type: string
+        default: ''
+        description: 'SonarCloud organization. Empty = the repository owner.'
+      sonarExclusions:
+        type: string
+        default: ''
+        description: 'Comma-separated globs for sonar.exclusions. Empty = flag omitted.'
+    secrets:
+      SONAR_TOKEN:
+        required: true
+        description: 'SonarCloud token.'
+
+permissions:
+  contents: read
+
+jobs:
+  sonarcloud:
+    name: SonarCloud
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
+      # Composite actions cannot declare secret inputs, so the sonarcloud action reads this from env.
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET Environment
+        uses: $/.github/actions/dotnet-environment
+        with:
+          dotnet-versions: ${{ inputs.dotnetVersions }}
+          src-folder: '.'
+          stamp-version: 'false'
+
+      - name: SonarCloud begin
+        id: sonar-begin
+        uses: $/.github/actions/sonarcloud
+        with:
+          mode: begin
+          project-key: ${{ inputs.sonarProjectKey || format('{0}_{1}', github.repository_owner, github.event.repository.name) }}
+          organization: ${{ inputs.sonarOrganization || github.repository_owner }}
+          exclusions: ${{ inputs.sonarExclusions }}
+          working-directory: '.'
+
+      - name: Build the file-based apps
+        if: inputs.apps != ''
+        uses: $/.github/actions/dotnet-build-file-based-apps
+        with:
+          apps: ${{ inputs.apps }}
+
+      - name: Build with the repository's script
+        if: inputs.buildScript != ''
+        shell: bash
+        env:
+          BUILD_SCRIPT: ${{ inputs.buildScript }}
+          BUILD_SCRIPT_ARGUMENTS: ${{ inputs.buildScriptArguments }}
+        # The arguments are split on spaces on purpose, so each becomes its own argument.
+        run: dotnet run --file "$BUILD_SCRIPT" -- $BUILD_SCRIPT_ARGUMENTS
+
+      - name: SonarCloud end
+        # A failed build still uploads partial analysis.
+        if: ${{ !cancelled() && steps.sonar-begin.outcome == 'success' }}
+        uses: $/.github/actions/sonarcloud
+        with:
+          mode: end
+          project-key: ${{ inputs.sonarProjectKey || format('{0}_{1}', github.repository_owner, github.event.repository.name) }}
+          working-directory: '.'
