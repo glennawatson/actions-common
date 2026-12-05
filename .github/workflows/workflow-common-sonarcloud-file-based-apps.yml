@@ -79,6 +79,7 @@ jobs:
         uses: $/.github/actions/dotnet-build-file-based-apps
         with:
           apps: ${{ inputs.apps }}
+          sonarqube-temp-path: ${{ github.workspace }}/.sonarqube
 
       - name: Build with the repository's script
         if: inputs.buildScript != ''
@@ -86,6 +87,8 @@ jobs:
         env:
           BUILD_SCRIPT: ${{ inputs.buildScript }}
           BUILD_SCRIPT_ARGUMENTS: ${{ inputs.buildScriptArguments }}
+          # MSBuild reads environment variables as properties, so every build the script starts joins the analysis.
+          SonarQubeTempPath: ${{ github.workspace }}/.sonarqube
         # The arguments are split on spaces on purpose, so each becomes its own argument.
         run: dotnet run --file "$BUILD_SCRIPT" -- $BUILD_SCRIPT_ARGUMENTS
 

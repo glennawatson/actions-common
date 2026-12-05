@@ -7,11 +7,15 @@
 using System.Diagnostics;
 using Microsoft.Extensions.FileSystemGlobbing;
 
-if (args is not [var root, var apps, var configuration])
+if (args is not [var root, var apps, var configuration, .. var optional] || optional.Length > 1)
 {
-    Console.WriteLine("::error::Expected the repository root, app globs and configuration arguments.");
+    Console.WriteLine("::error::Expected the repository root, app globs and configuration arguments, and optionally the SonarQube temp path.");
     return Program.UsageError;
 }
+
+// SonarScanner finds its analysis folder from the directory a build starts in, and this app runs outside the
+// repository, so an analysis passes the folder to each build explicitly.
+var sonarQubeTempPath = optional.Length == 1 ? optional[0] : string.Empty;
 
 var files = Program.FindApps(root, apps);
 
@@ -27,7 +31,7 @@ foreach (var file in files)
 {
     var relative = Path.GetRelativePath(root, file);
     Console.WriteLine($"::group::{relative}");
-    var exitCode = Process.Run("dotnet", ["build", file, "--configuration", configuration]).ExitCode;
+    var exitCode = Process.Run("dotnet", ["build", file, "--configuration", configuration, .. Program.SonarQubeSwitch(sonarQubeTempPath)]).ExitCode;
     Console.WriteLine("::endgroup::");
     if (exitCode != 0)
     {
@@ -49,6 +53,12 @@ internal static partial class Program
 {
     /// <summary>The exit code for missing arguments.</summary>
     internal const int UsageError = 2;
+
+    /// <summary>Builds the MSBuild switch that points a build at a SonarScanner analysis folder.</summary>
+    /// <param name="sonarQubeTempPath">The analysis folder, or empty when no analysis is running.</param>
+    /// <returns>The switch, or nothing.</returns>
+    internal static string[] SonarQubeSwitch(string sonarQubeTempPath) =>
+        sonarQubeTempPath.Length == 0 ? [] : [$"-p:SonarQubeTempPath={sonarQubeTempPath}"];
 
     /// <summary>Finds the apps that match the globs.</summary>
     /// <param name="root">The repository root the globs are relative to.</param>
