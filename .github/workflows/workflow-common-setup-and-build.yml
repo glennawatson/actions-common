@@ -87,8 +87,8 @@ on:
 
       enableDetailedTestLogging:
         type: boolean
-        default: true
-        description: 'Enable MTP diagnostic logging (Trace-level .diag files, sync writes, --output Detailed). Default on for hang/crash debuggability.'
+        default: false
+        description: 'Enable MTP diagnostic logging (Trace-level .diag files, sync writes, --output Detailed). Turn on to debug a hang or crash.'
 
       testTimeout:
         type: string

@@ -17,7 +17,7 @@ inputs:
   enable-detailed-test-logging:
     description: 'Enable MTP diagnostic logging for hang/crash debugging: writes log_*.diag (Trace level, synchronous), turns on framework log-level Trace, and switches console output to Detailed (real-time per-test).'
     required: false
-    default: 'true'
+    default: 'false'
   test-timeout:
     description: 'Optional global test timeout passed to MTP --timeout (format [h|m|s], e.g. "5m"). Empty = no timeout. Use to fail fast on hangs instead of letting the CI runner kill the job.'
     required: false
