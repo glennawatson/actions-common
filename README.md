@@ -93,8 +93,8 @@ comment when its scans finish, without waiting for the build or tests. The calli
 The SonarCloud project key defaults to `<owner>_<repository>` and the organization to the owner. Set `sonarProjectKey`
 or `sonarOrganization` to change them, `sonarExclusions`, `sonarCoverageExclusions`, `sonarCpdExclusions` or `sonarTestExclusions` to skip files, and
 `sonarExtraBeginArgs` for other scanner settings. Every analysis ignores S8969, S2589 and S3267, which flag code that
-another target framework needs. List any other rules to ignore in `sonarIgnoreRules`. SonarCloud reads coverage locally
-without uploading a second set of test artifacts. Both scans run on Ubuntu, Windows or macOS to match the projects'
+another target framework needs. List any other rules to ignore in `sonarIgnoreRules`. SonarCloud imports the merged
+coverage from every operating system that ran tests, rewriting runner paths to the checkout. Both scans run on Ubuntu, Windows or macOS to match the projects'
 targets. The Snyk workflow uses a separate Ubuntu job for the container scan only if the analysis runner is Windows or
 macOS and a Dockerfile is present or configured.
 

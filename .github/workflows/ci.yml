@@ -13,7 +13,9 @@ permissions:
   contents: read
 
 env:
-  ACTION_APPS: .github/actions/*/*.cs
+  ACTION_APPS: |
+    .github/actions/*/*.cs
+    .github/tests/*.cs
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -107,7 +109,11 @@ jobs:
     uses: ./.github/workflows/workflow-common-sonarcloud-file-based-apps.yml
     with:
       # Reusable workflow calls cannot read env, so this repeats ACTION_APPS.
-      apps: .github/actions/*/*.cs
+      apps: |
+        .github/actions/*/*.cs
+        .github/tests/*.cs
+      testApp: .github/tests/SonarCloudActionTests.cs
+      testConfig: .github/tests/testconfig.json
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
