@@ -26,6 +26,9 @@ internal static partial class Program
     /// <summary>The XML namespace of the scanner's ProjectInfo.xml files.</summary>
     private static readonly XNamespace ProjectInfoNamespace = "http://www.sonarsource.com/msbuild/integration/2015/1";
 
+    /// <summary>Walks every subfolder, hidden ones included, when finding Cobertura reports.</summary>
+    private static readonly EnumerationOptions RecursiveReports = new() { RecurseSubdirectories = true, AttributesToSkip = 0 };
+
     /// <summary>Rules ignored in every analysis.</summary>
     /// <remarks>
     /// Sonar analyzes one target framework, so these flag code another target needs: null-forgiving operators and null
@@ -92,6 +95,7 @@ internal static partial class Program
             return UsageError;
         }
 
+        RewriteCoberturaPaths();
         var standIns = CreateFileBasedAppProjectStandIns();
         try
         {
@@ -227,5 +231,110 @@ internal static partial class Program
 
         Directory.SetCurrentDirectory(folder);
         return true;
+    }
+
+    /// <summary>Rewrites cross-runner file paths in Cobertura reports under the current folder to local workspace paths.</summary>
+    private static void RewriteCoberturaPaths()
+    {
+        var workspace = Path.GetFullPath(GetEnvironmentVariable("GITHUB_WORKSPACE")!);
+        Dictionary<string, string?> resolved = [with(StringComparer.Ordinal)];
+        foreach (var report in Directory.EnumerateFiles(".", "*.cobertura.xml", RecursiveReports))
+        {
+            RewriteCoberturaReport(report, workspace, resolved);
+        }
+    }
+
+    /// <summary>Updates class file paths in one Cobertura report when they map to files in the local workspace.</summary>
+    /// <param name="reportPath">The Cobertura XML file.</param>
+    /// <param name="workspace">The full path of GITHUB_WORKSPACE.</param>
+    /// <param name="resolved">Previously resolved raw paths.</param>
+    private static void RewriteCoberturaReport(string reportPath, string workspace, Dictionary<string, string?> resolved)
+    {
+        var document = XDocument.Load(reportPath);
+        var changed = false;
+        foreach (var element in document.Descendants("class"))
+        {
+            if (element.Attribute("filename") is not { Value.Length: > 0 } attribute
+                || ResolveReportFile(attribute.Value, workspace, resolved) is not { } localPath
+                || string.Equals(attribute.Value, localPath, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            attribute.Value = localPath;
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return;
+        }
+
+        document.Save(reportPath);
+    }
+
+    /// <summary>Finds the local workspace file corresponding to a Cobertura filename from any runner operating system.</summary>
+    /// <param name="rawPath">The path recorded in the Cobertura report.</param>
+    /// <param name="workspace">The full path of GITHUB_WORKSPACE.</param>
+    /// <param name="resolved">Previously resolved raw paths.</param>
+    /// <returns>The full path inside the local workspace, or null when no workspace file matches.</returns>
+    private static string? ResolveReportFile(string rawPath, string workspace, Dictionary<string, string?> resolved)
+    {
+        if (resolved.TryGetValue(rawPath, out var cached))
+        {
+            return cached;
+        }
+
+        var localPath = FindWorkspaceFile(rawPath, workspace);
+        resolved[rawPath] = localPath;
+        return localPath;
+    }
+
+    /// <summary>Matches a raw report path or its repository-relative suffix against files inside the workspace.</summary>
+    /// <param name="rawPath">The path recorded in the Cobertura report.</param>
+    /// <param name="workspace">The full path of GITHUB_WORKSPACE.</param>
+    /// <returns>The full path inside the local workspace, or null when no workspace file matches.</returns>
+    private static string? FindWorkspaceFile(string rawPath, string workspace)
+    {
+        if (Path.IsPathFullyQualified(rawPath) && TryExistingWorkspaceFile(rawPath, workspace) is { } direct)
+        {
+            return direct;
+        }
+
+        var normalized = rawPath.Replace('\\', '/');
+        if (!normalized.StartsWith('/')
+            && !normalized.Contains(':', StringComparison.Ordinal)
+            && TryExistingWorkspaceFile(Path.GetFullPath(normalized, workspace), workspace) is { } relative)
+        {
+            return relative;
+        }
+
+        for (var slash = normalized.IndexOf('/', StringComparison.Ordinal);
+             slash >= 0 && slash + 1 < normalized.Length;
+             slash = normalized.IndexOf('/', slash + 1, StringComparison.Ordinal))
+        {
+            if (TryExistingWorkspaceFile(Path.GetFullPath(normalized[(slash + 1)..], workspace), workspace) is { } matched)
+            {
+                return matched;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Returns the full path when it stays inside the workspace and names an existing file.</summary>
+    /// <param name="candidate">The candidate path.</param>
+    /// <param name="workspace">The full path of GITHUB_WORKSPACE.</param>
+    /// <returns>The full path, or null when outside the workspace or missing on disk.</returns>
+    private static string? TryExistingWorkspaceFile(string candidate, string workspace)
+    {
+        var full = Path.GetFullPath(candidate);
+        var inside = Path.GetRelativePath(workspace, full);
+        return inside == ".."
+            || inside.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+            || Path.IsPathRooted(inside)
+            || !File.Exists(full)
+            ? null
+            : full;
     }
 }

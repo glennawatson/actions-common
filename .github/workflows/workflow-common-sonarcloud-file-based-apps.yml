@@ -34,6 +34,14 @@ on:
         type: string
         default: ''
         description: 'Comma-separated globs for sonar.exclusions. Empty = flag omitted.'
+      testApp:
+        type: string
+        default: ''
+        description: 'Optional file-based test app, relative to the repository root, run with Cobertura coverage before SonarCloud end.'
+      testConfig:
+        type: string
+        default: ''
+        description: 'Optional testconfig.json path, relative to the repository root, passed to testApp.'
     secrets:
       SONAR_TOKEN:
         required: true
@@ -91,6 +99,15 @@ jobs:
           SonarQubeTempPath: ${{ github.workspace }}/.sonarqube
         # The arguments are split on spaces on purpose, so each becomes its own argument.
         run: dotnet run --file "$BUILD_SCRIPT" -- $BUILD_SCRIPT_ARGUMENTS
+
+      - name: Run file-based tests with Cobertura coverage
+        if: inputs.testApp != ''
+        shell: bash
+        env:
+          TEST_APP: ${{ inputs.testApp }}
+          TEST_CONFIG: ${{ inputs.testConfig }}
+          TUNIT_DISABLE_ARTIFACT_UPLOAD: 'true'
+        run: dotnet run --file "$TEST_APP" -- --config-file "$TEST_CONFIG" --coverage --coverage-output-format cobertura --results-directory TestResults
 
       - name: SonarCloud end
         # A failed build still uploads partial analysis.

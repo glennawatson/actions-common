@@ -205,10 +205,15 @@ jobs:
 
   sonarcloud:
     name: SonarCloud
-    needs: changes
+    needs:
+      - changes
+      - collect-coverage
     # Runs even when only .github changed: SonarCloud also analyses the workflows, and repositories that require its
-    # check would otherwise block a workflow-only pull request.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.sonar-configured == 'true' }}
+    # check would otherwise block a workflow-only pull request. always() lets it still run when tests are off or a
+    # build leg failed and skipped collect-coverage.
+    if: >-
+      ${{ always() && !cancelled() && needs.changes.result == 'success' &&
+      needs.changes.outputs.sonar-configured == 'true' }}
     runs-on: ${{ needs.changes.outputs.analysis-runner }}
     env:
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
@@ -259,8 +264,15 @@ jobs:
           solution-file: ${{ inputs.solutionFile }}
           create-packages: 'false'
 
+      - name: Download coverage from all operating systems
+        if: needs.collect-coverage.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ inputs.mergedCoverageArtifactName }}
+          path: ${{ inputs.srcFolder }}/TestResults/collected
+
       - name: Test
-        if: inputs.performTests == true
+        if: inputs.performTests == true && needs.collect-coverage.result != 'success'
         uses: $/.github/actions/dotnet-test
         with:
           configuration: ${{ inputs.configuration }}
@@ -269,7 +281,7 @@ jobs:
           enable-detailed-test-logging: 'false'
           test-timeout: ${{ inputs.testTimeout }}
           test-projects: ${{ inputs.testProjects }}
-          # SonarCloud reads coverage locally. The build jobs collect test diagnostics and artifacts.
+          # Fallback when per-OS coverage could not be collected; the build jobs upload test diagnostics and artifacts.
           upload-test-artifacts: 'false'
 
       - name: SonarCloud end
