@@ -40,11 +40,6 @@ on:
         default: true
         description: 'Run tests + collect coverage on each OS'
 
-      includeMacOS:
-        type: boolean
-        default: false
-        description: 'Force a macOS build on code changes. macOS is detected automatically by default.'
-
       macosRunner:
         type: string
         default: 'macos-latest'
@@ -54,6 +49,11 @@ on:
         type: string
         default: ''
         description: 'Xcode the macOS leg selects, e.g. 27.2. Empty keeps the runner default. Each Apple workload needs the Xcode it was built with.'
+
+      analysisRunner:
+        type: string
+        default: 'windows-latest'
+        description: 'Runner label for SonarCloud and Snyk: windows-latest or ubuntu-latest.'
 
       minverMinimumMajorMinor:
         type: string
@@ -176,7 +176,7 @@ jobs:
       # Job conditions cannot read secrets. Pass only whether they are present.
       snyk-configured: ${{ secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '' }}
       sonar-configured: ${{ secrets.SONAR_TOKEN != '' }}
-      analysis-runner: ${{ steps.changes.outputs.analysis-runner == 'macos-latest' && inputs.macosRunner || steps.changes.outputs.analysis-runner || 'ubuntu-latest' }}
+      analysis-runner: ${{ inputs.analysisRunner || steps.changes.outputs.analysis-runner || 'windows-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -188,7 +188,7 @@ jobs:
         uses: $/.github/actions/detect-changes
         with:
           checkout: 'false'
-          detect-analysis-runner: ${{ secrets.SONAR_TOKEN != '' || (secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '') }}
+          detect-analysis-runner: ${{ inputs.analysisRunner == '' && (secrets.SONAR_TOKEN != '' || (secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '')) }}
 
   snyk:
     name: Snyk
@@ -208,7 +208,6 @@ jobs:
       projectFile: ${{ vars.SNYK_PROJECT_FILE }}
       targetFramework: ${{ vars.SNYK_TARGET_FRAMEWORK }}
       runsOn: ${{ needs.changes.outputs.analysis-runner }}
-      xcodeVersion: ${{ inputs.xcodeVersion }}
       commentResults: ${{ github.event_name == 'pull_request' }}
     secrets:
       SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
@@ -246,7 +245,6 @@ jobs:
           src-folder: ${{ inputs.srcFolder }}
           solution-file: ${{ inputs.solutionFile }}
           install-workloads: ${{ inputs.installWorkloads }}
-          xcode-version: ${{ inputs.xcodeVersion }}
           minver-tag-prefix: ${{ inputs.minverTagPrefix }}
           minver-minimum-major-minor: ${{ inputs.minverMinimumMajorMinor }}
           minver-auto-increment: ${{ inputs.minverAutoIncrement }}
@@ -358,7 +356,7 @@ jobs:
           # Both Windows legs report runner.os as Windows, so the Arm64 leg needs its own artifact names.
           artifact-suffix: ${{ runner.arch == 'ARM64' && '-ARM64' || '' }}
 
-  # Linux always builds. Add macOS when the change affects Apple targets or the caller requests it.
+  # Linux always builds. macOS builds only when the change affects projects with macOS target frameworks.
   build-unix:
     needs: changes
     if: ${{ !cancelled() }}
@@ -366,7 +364,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.code != 'false' && (needs.changes.outputs.macos == 'true' || inputs.includeMacOS) && format('["ubuntu-latest","{0}"]', inputs.macosRunner) || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(needs.changes.outputs.code != 'false' && needs.changes.outputs.macos == 'true' && format('["ubuntu-latest","{0}"]', inputs.macosRunner) || '["ubuntu-latest"]') }}
     env:
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
     steps:
