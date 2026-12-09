@@ -55,6 +55,11 @@ on:
         default: ''
         description: 'Xcode the macOS leg selects, e.g. 27.2. Empty keeps the runner default. Each Apple workload needs the Xcode it was built with.'
 
+      analysisRunner:
+        type: string
+        default: ''
+        description: 'Runner label for SonarCloud and Snyk, e.g. windows-latest when Windows builds every target. Empty picks macOS for Apple targets, then Windows, then Ubuntu.'
+
       minverMinimumMajorMinor:
         type: string
         default: ''
@@ -176,7 +181,7 @@ jobs:
       # Job conditions cannot read secrets. Pass only whether they are present.
       snyk-configured: ${{ secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '' }}
       sonar-configured: ${{ secrets.SONAR_TOKEN != '' }}
-      analysis-runner: ${{ steps.changes.outputs.analysis-runner == 'macos-latest' && inputs.macosRunner || steps.changes.outputs.analysis-runner || 'ubuntu-latest' }}
+      analysis-runner: ${{ inputs.analysisRunner || (steps.changes.outputs.analysis-runner == 'macos-latest' && inputs.macosRunner) || steps.changes.outputs.analysis-runner || 'ubuntu-latest' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -188,7 +193,7 @@ jobs:
         uses: $/.github/actions/detect-changes
         with:
           checkout: 'false'
-          detect-analysis-runner: ${{ secrets.SONAR_TOKEN != '' || (secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '') }}
+          detect-analysis-runner: ${{ inputs.analysisRunner == '' && (secrets.SONAR_TOKEN != '' || (secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '')) }}
 
   snyk:
     name: Snyk
