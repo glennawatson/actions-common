@@ -12,7 +12,7 @@ using System.Text.Json;
 
 return await Program.RunAsync(args).ConfigureAwait(false);
 
-/// <summary>Boots an iOS simulator, runs a test project on it with dotnet test, then shuts the simulator down.</summary>
+/// <summary>Boots an iOS or tvOS simulator, runs a test project on it with dotnet test, then shuts the simulator down.</summary>
 internal static partial class Program
 {
     /// <summary>The exit code for missing or invalid arguments.</summary>
@@ -21,20 +21,20 @@ internal static partial class Program
     /// <summary>The exit code for a failed setup step.</summary>
     private const int SetupFailed = 1;
 
-    /// <summary>The prefix of an iOS runtime identifier in simctl's device list.</summary>
-    private const string IosRuntimePrefix = "com.apple.CoreSimulator.SimRuntime.iOS-";
-
-    /// <summary>The device name prefix chosen when no device name is given.</summary>
-    private const string DefaultDevicePrefix = "iPhone";
+    /// <summary>The prefix of a runtime identifier in simctl's device list.</summary>
+    private const string RuntimePrefix = "com.apple.CoreSimulator.SimRuntime.";
 
     /// <summary>The variable that tells the test project which simulator it runs on.</summary>
-    private const string SimulatorVariable = "IOS_SIMULATOR_UDID";
+    private const string SimulatorVariable = "APPLE_SIMULATOR_UDID";
 
     /// <summary>The simctl state of a running simulator.</summary>
     private const string BootedState = "Booted";
 
     /// <summary>The seconds the simulator gets to shut down.</summary>
     private const int ShutdownSeconds = 60;
+
+    /// <summary>The simulator platforms, by target framework platform.</summary>
+    private static readonly Dictionary<string, SimulatorPlatform> Platforms = new(StringComparer.OrdinalIgnoreCase) { ["ios"] = new("iOS", "iPhone"), ["tvos"] = new("tvOS", "Apple TV") };
 
     /// <summary>Runs the tests on a booted simulator.</summary>
     /// <param name="args">The test project, target framework, configuration, device name and boot timeout in seconds.</param>
@@ -50,7 +50,15 @@ internal static partial class Program
 
         if (!OperatingSystem.IsMacOS())
         {
-            Console.WriteLine("::error::The iOS simulator test needs a macOS runner.");
+            Console.WriteLine("::error::The Apple simulator test needs a macOS runner.");
+            return UsageError;
+        }
+
+        // net11.0-ios26.0 -> ios
+        var platformName = framework[(framework.IndexOf('-', StringComparison.Ordinal) + 1)..].TrimEnd("0123456789.".ToCharArray());
+        if (!Platforms.TryGetValue(platformName, out var platform))
+        {
+            Console.WriteLine($"::error::'{framework}' is not an iOS or tvOS target framework.");
             return UsageError;
         }
 
@@ -61,13 +69,13 @@ internal static partial class Program
             cancellation.Cancel();
         };
 
-        if (await FindSimulatorAsync(deviceName, cancellation.Token).ConfigureAwait(false) is not { } simulator)
+        if (await FindSimulatorAsync(platform, deviceName, cancellation.Token).ConfigureAwait(false) is not { } simulator)
         {
-            Console.WriteLine($"::error::No available iOS simulator matches '{(deviceName is "" ? DefaultDevicePrefix : deviceName)}'.");
+            Console.WriteLine($"::error::No available {platform.Name} simulator matches '{(deviceName is "" ? platform.DevicePrefix : deviceName)}'.");
             return SetupFailed;
         }
 
-        Console.WriteLine($"Using {simulator.Name} on iOS {simulator.Version} ({simulator.Udid}).");
+        Console.WriteLine($"Using {simulator.Name} on {platform.Name} {simulator.Version} ({simulator.Udid}).");
         var booted = simulator.State != BootedState;
         try
         {
@@ -89,22 +97,24 @@ internal static partial class Program
         }
     }
 
-    /// <summary>Finds an available simulator on the newest iOS runtime whose name matches.</summary>
-    /// <param name="deviceName">The exact device name, or empty for the first iPhone.</param>
+    /// <summary>Finds an available simulator on the platform's newest runtime whose name matches.</summary>
+    /// <param name="platform">The simulator platform.</param>
+    /// <param name="deviceName">The exact device name, or empty for the platform's first device.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>
     /// <returns>The simulator, or <see langword="null"/> when none matches.</returns>
-    private static async Task<Simulator?> FindSimulatorAsync(string deviceName, CancellationToken cancellationToken)
+    private static async Task<Simulator?> FindSimulatorAsync(SimulatorPlatform platform, string deviceName, CancellationToken cancellationToken)
     {
         using var list = JsonDocument.Parse(await ReadAsync(Simctl("list", "devices", "available", "--json"), cancellationToken).ConfigureAwait(false));
+        var runtimePrefix = $"{RuntimePrefix}{platform.Name}-";
         Simulator? best = null;
         foreach (var runtime in list.RootElement.GetProperty("devices").EnumerateObject())
         {
-            if (!TryParseIosVersion(runtime.Name, out var version) || (best is not null && version <= best.Version))
+            if (!TryParseVersion(runtime.Name, runtimePrefix, out var version) || (best is not null && version <= best.Version))
             {
                 continue;
             }
 
-            best = FindDevice(runtime.Value, deviceName, version) ?? best;
+            best = FindDevice(runtime.Value, deviceName is "" ? platform.DevicePrefix : deviceName, deviceName is "", version) ?? best;
         }
 
         return best;
@@ -112,15 +122,16 @@ internal static partial class Program
 
     /// <summary>Finds the first device of one runtime whose name matches.</summary>
     /// <param name="devices">The runtime's devices.</param>
-    /// <param name="deviceName">The exact device name, or empty for the first iPhone.</param>
-    /// <param name="version">The runtime's iOS version.</param>
+    /// <param name="match">The device name, or the start of it.</param>
+    /// <param name="prefix">Whether <paramref name="match"/> is the start of the name rather than all of it.</param>
+    /// <param name="version">The runtime's version.</param>
     /// <returns>The simulator, or <see langword="null"/> when none matches.</returns>
-    private static Simulator? FindDevice(JsonElement devices, string deviceName, Version version)
+    private static Simulator? FindDevice(JsonElement devices, string match, bool prefix, Version version)
     {
         foreach (var device in devices.EnumerateArray())
         {
             var name = device.GetProperty("name").GetString() ?? string.Empty;
-            if (deviceName is "" ? !name.StartsWith(DefaultDevicePrefix, StringComparison.Ordinal) : name != deviceName)
+            if (prefix ? !name.StartsWith(match, StringComparison.Ordinal) : name != match)
             {
                 continue;
             }
@@ -136,15 +147,16 @@ internal static partial class Program
     /// <returns>The command.</returns>
     private static ProcessStartInfo Simctl(params string[] arguments) => new("xcrun", ["simctl", .. arguments]);
 
-    /// <summary>Reads the iOS version from a simctl runtime identifier such as com.apple.CoreSimulator.SimRuntime.iOS-26-0.</summary>
+    /// <summary>Reads the version from a simctl runtime identifier such as com.apple.CoreSimulator.SimRuntime.iOS-26-0.</summary>
     /// <param name="runtime">The runtime identifier.</param>
-    /// <param name="version">The iOS version.</param>
-    /// <returns>Whether the runtime is an iOS runtime.</returns>
-    private static bool TryParseIosVersion(string runtime, out Version version)
+    /// <param name="runtimePrefix">The identifier prefix of the wanted platform.</param>
+    /// <param name="version">The version.</param>
+    /// <returns>Whether the runtime belongs to the wanted platform.</returns>
+    private static bool TryParseVersion(string runtime, string runtimePrefix, out Version version)
     {
         version = new();
-        return runtime.StartsWith(IosRuntimePrefix, StringComparison.Ordinal)
-            && Version.TryParse(runtime[IosRuntimePrefix.Length..].Replace('-', '.'), out version!);
+        return runtime.StartsWith(runtimePrefix, StringComparison.Ordinal)
+            && Version.TryParse(runtime[runtimePrefix.Length..].Replace('-', '.'), out version!);
     }
 
     /// <summary>Boots the simulator when it is not running and waits until it has finished booting.</summary>
@@ -171,7 +183,7 @@ internal static partial class Program
 
     /// <summary>Runs dotnet test on the project with the simulator as its device.</summary>
     /// <param name="project">The test project.</param>
-    /// <param name="framework">The iOS target framework to test.</param>
+    /// <param name="framework">The iOS or tvOS target framework to test.</param>
     /// <param name="configuration">The build configuration.</param>
     /// <param name="udid">The simulator.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
@@ -222,6 +234,11 @@ internal static partial class Program
     /// <param name="Udid">The simulator's identifier.</param>
     /// <param name="Name">The device name.</param>
     /// <param name="State">The simctl state, such as Shutdown or Booted.</param>
-    /// <param name="Version">The iOS version of its runtime.</param>
+    /// <param name="Version">The version of its runtime.</param>
     private sealed record Simulator(string Udid, string Name, string State, Version Version);
+
+    /// <summary>A simulator platform.</summary>
+    /// <param name="Name">The platform name in simctl runtime identifiers, such as iOS.</param>
+    /// <param name="DevicePrefix">The device name prefix chosen when no device name is given.</param>
+    private sealed record SimulatorPlatform(string Name, string DevicePrefix);
 }
