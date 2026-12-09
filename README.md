@@ -37,7 +37,7 @@ and analyzes workflow YAML in parallel. Both builds and both analyses must pass 
 
 | Workflow | What it does |
 | --- | --- |
-| [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows and macOS when the change needs them. Runs SonarCloud and Snyk when their tokens are passed. |
+| [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows when the change needs it, and macOS only when `includeMacOS` is set. Runs SonarCloud and Snyk when their tokens are passed. |
 | [`workflow-common-build-and-test.yml`](.github/workflows/workflow-common-build-and-test.yml) | Builds and tests on one runner the caller names, for matrix legs. |
 | [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | CodeQL advanced setup for C# (a solution or file-based apps), JavaScript and TypeScript, and GitHub Actions, with `security-extended` queries. |
 | [`workflow-common-snyk.yml`](.github/workflows/workflow-common-snyk.yml) | Runs the Snyk scans. The shared build calls it when the Snyk secrets are present. |
@@ -96,9 +96,9 @@ The SonarCloud project key defaults to `<owner>_<repository>` and the organizati
 or `sonarOrganization` to change them, `sonarExclusions`, `sonarCoverageExclusions`, `sonarCpdExclusions` or `sonarTestExclusions` to skip files, and
 `sonarExtraBeginArgs` for other scanner settings. Every analysis ignores S8969, S2589 and S3267, which flag code that
 another target framework needs. List any other rules to ignore in `sonarIgnoreRules`. SonarCloud imports the merged
-coverage from every operating system that ran tests, rewriting runner paths to the checkout. Both scans run on Ubuntu, Windows or macOS to match the projects'
-targets. The Snyk workflow uses a separate Ubuntu job for the container scan only if the analysis runner is Windows or
-macOS and a Dockerfile is present or configured.
+coverage from every operating system that ran tests, rewriting runner paths to the checkout. Both scans run on `analysisRunner`, which
+defaults to Windows; they never run on macOS. The Snyk workflow uses a separate Ubuntu job for the container scan only if
+the analysis runner is Windows and a Dockerfile is present or configured.
 
 Snyk findings and scan errors are advisory, and all Snyk scans skip fork pull requests. Same-repository pull requests
 publish to Snyk under a reference such as `pr-12`, and default-branch runs under the branch name.

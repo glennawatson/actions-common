@@ -42,10 +42,6 @@ on:
         type: string
         default: ''
         description: 'Override the runner selected from the .NET target platforms.'
-      xcodeVersion:
-        type: string
-        default: ''
-        description: 'Xcode to select on a macOS runner, e.g. 27.2. Empty keeps the runner default.'
       containerOnBuildRunner:
         type: boolean
         default: false
@@ -92,9 +88,7 @@ jobs:
         if: >-
           ${{ steps.changes.outcome == 'success' && steps.changes.outputs.code != 'false' &&
           !inputs.containerOnBuildRunner && (vars.SNYK_CONTAINER_DOCKERFILE != '' || hashFiles('Dockerfile') != '') &&
-          (startsWith(inputs.runsOn || steps.changes.outputs.analysis-runner, 'windows-') ||
-          startsWith(inputs.runsOn || steps.changes.outputs.analysis-runner, 'macos-') ||
-          startsWith(inputs.runsOn || steps.changes.outputs.analysis-runner, 'xcode-')) }}
+          startsWith(inputs.runsOn || steps.changes.outputs.analysis-runner, 'windows-') }}
         run: echo "The Docker image will be scanned on Ubuntu."
 
   scans:
@@ -123,7 +117,6 @@ jobs:
           src-folder: ${{ inputs.srcFolder }}
           solution-file: ${{ inputs.solutionFile }}
           install-workloads: ${{ matrix.scan == 'scans' && inputs.installWorkloads }}
-          xcode-version: ${{ inputs.xcodeVersion }}
           stamp-version: 'false'
 
       - name: Restore dependencies
