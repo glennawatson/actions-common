@@ -34,6 +34,10 @@ on:
         type: string
         default: ''
         description: 'Comma-separated globs for sonar.exclusions. Empty = flag omitted.'
+      sonarCoverageExclusions:
+        type: string
+        default: '**/*Tests/**,**/*Tests.cs,**/Generated/**'
+        description: 'Comma-separated globs for sonar.coverage.exclusions. "**/*" turns off the coverage requirement.'
       testApp:
         type: string
         default: ''
@@ -80,6 +84,7 @@ jobs:
           project-key: ${{ inputs.sonarProjectKey || format('{0}_{1}', github.repository_owner, github.event.repository.name) }}
           organization: ${{ inputs.sonarOrganization || github.repository_owner }}
           exclusions: ${{ inputs.sonarExclusions }}
+          coverage-exclusions: ${{ inputs.sonarCoverageExclusions }}
           working-directory: '.'
 
       - name: Build the file-based apps
