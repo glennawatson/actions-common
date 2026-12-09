@@ -23,8 +23,8 @@
     </When>
     <Otherwise>
       <ItemGroup>
-        <PackageVersion Include="System.IO.Hashing" Version="10.0.15" />
-        <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.15" />
+        <PackageVersion Include="System.IO.Hashing" Version="10.0.16" />
+        <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="10.0.16" />
       </ItemGroup>
     </Otherwise>
   </Choose>
