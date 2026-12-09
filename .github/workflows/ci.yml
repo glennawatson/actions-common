@@ -112,6 +112,8 @@ jobs:
       apps: |
         .github/actions/*/*.cs
         .github/tests/*.cs
+      # The action apps run against live runners and services, so coverage is not required.
+      sonarCoverageExclusions: '**/*'
       testApp: .github/tests/SonarCloudActionTests.cs
       testConfig: .github/tests/testconfig.json
     secrets:
