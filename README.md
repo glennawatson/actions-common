@@ -56,6 +56,7 @@ and analyzes workflow YAML in parallel. Both builds and both analyses must pass 
 | [`dotnet-build-file-based-apps`](.github/actions/dotnet-build-file-based-apps) | Builds every C# file-based app that matches a set of globs. |
 | [`dotnet-test`](.github/actions/dotnet-test) | Runs tests on Microsoft.Testing.Platform with native coverage. |
 | [`android-emulator-test`](.github/actions/android-emulator-test) | Boots an Android emulator and runs a test project on it. Linux x64 only. |
+| [`ios-simulator-test`](.github/actions/ios-simulator-test) | Boots an iOS simulator and runs a test project on it. macOS only. |
 | [`detect-changes`](.github/actions/detect-changes) | Reports changes to workflows, code and projects with Apple targets. |
 
 ### Analysis and coverage
