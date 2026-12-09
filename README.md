@@ -37,7 +37,7 @@ and analyzes workflow YAML in parallel. Both builds and both analyses must pass 
 
 | Workflow | What it does |
 | --- | --- |
-| [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows when the change needs it, and macOS only when `includeMacOS` is set. Runs SonarCloud and Snyk when their tokens are passed. |
+| [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds, tests and collects coverage on Linux, plus Windows and macOS when the change affects projects with those target frameworks. Runs SonarCloud and Snyk when their tokens are passed. |
 | [`workflow-common-build-and-test.yml`](.github/workflows/workflow-common-build-and-test.yml) | Builds and tests on one runner the caller names, for matrix legs. |
 | [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | CodeQL advanced setup for C# (a solution or file-based apps), JavaScript and TypeScript, and GitHub Actions, with `security-extended` queries. |
 | [`workflow-common-snyk.yml`](.github/workflows/workflow-common-snyk.yml) | Runs the Snyk scans. The shared build calls it when the Snyk secrets are present. |

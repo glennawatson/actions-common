@@ -40,11 +40,6 @@ on:
         default: true
         description: 'Run tests + collect coverage on each OS'
 
-      includeMacOS:
-        type: boolean
-        default: false
-        description: 'Add a macOS build leg on macosRunner. Nothing else runs on macOS, and it never runs unless this is set.'
-
       macosRunner:
         type: string
         default: 'macos-latest'
@@ -172,11 +167,12 @@ on:
         description: 'SonarCloud token.'
 
 jobs:
-  # Other events have no comparison, so detect-changes reports code changes.
+  # Other events have no comparison, so detect-changes reports code changes and scans every project for macOS.
   changes:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.changes.outputs.code }}
+      macos: ${{ steps.changes.outputs.macos }}
       # Job conditions cannot read secrets. Pass only whether they are present.
       snyk-configured: ${{ secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '' }}
       sonar-configured: ${{ secrets.SONAR_TOKEN != '' }}
@@ -192,7 +188,6 @@ jobs:
         uses: $/.github/actions/detect-changes
         with:
           checkout: 'false'
-          detect-macos: 'false'
           detect-analysis-runner: ${{ inputs.analysisRunner == '' && (secrets.SONAR_TOKEN != '' || (secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '')) }}
 
   snyk:
@@ -361,7 +356,7 @@ jobs:
           # Both Windows legs report runner.os as Windows, so the Arm64 leg needs its own artifact names.
           artifact-suffix: ${{ runner.arch == 'ARM64' && '-ARM64' || '' }}
 
-  # Linux always builds. macOS builds only when the caller sets includeMacOS.
+  # Linux always builds. macOS builds only when the change affects projects with macOS target frameworks.
   build-unix:
     needs: changes
     if: ${{ !cancelled() }}
@@ -369,7 +364,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.changes.outputs.code != 'false' && inputs.includeMacOS && format('["ubuntu-latest","{0}"]', inputs.macosRunner) || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(needs.changes.outputs.code != 'false' && needs.changes.outputs.macos == 'true' && format('["ubuntu-latest","{0}"]', inputs.macosRunner) || '["ubuntu-latest"]') }}
     env:
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
     steps:
