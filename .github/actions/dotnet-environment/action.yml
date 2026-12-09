@@ -18,6 +18,10 @@ inputs:
     description: 'Run dotnet workload restore'
     required: false
     default: 'false'
+  xcode-version:
+    description: 'Xcode to select on macOS, e.g. 27.2. Empty keeps the runner default. Each Apple workload needs the Xcode it was built with.'
+    required: false
+    default: ''
   stamp-version:
     description: 'Stamp the version with MinVer. Set false for a job with no checkout, or one that stamps the version itself later.'
     required: false
@@ -78,6 +82,13 @@ runs:
       run: |
         Add-MpPreference -ErrorAction Continue -ExclusionPath $env:GITHUB_WORKSPACE, $env:DOTNET_ROOT, $env:RUNNER_TEMP, (Join-Path $env:USERPROFILE '.nuget')
         Add-MpPreference -ErrorAction Continue -ExclusionProcess dotnet.exe, MSBuild.exe, VBCSCompiler.exe
+
+    - name: Select Xcode
+      if: runner.os == 'macOS' && inputs.xcode-version != ''
+      shell: bash
+      env:
+        XCODE_VERSION: ${{ inputs.xcode-version }}
+      run: sudo xcode-select --switch "/Applications/Xcode_$XCODE_VERSION.app"
 
     - name: Restore .NET Workloads
       if: inputs.install-workloads == 'true'
