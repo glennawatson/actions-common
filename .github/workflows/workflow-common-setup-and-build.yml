@@ -57,8 +57,8 @@ on:
 
       analysisRunner:
         type: string
-        default: ''
-        description: 'Runner label for SonarCloud and Snyk. Empty picks Windows for Windows or Apple targets, otherwise Ubuntu. Set a macOS label only when the analysis build needs a Mac.'
+        default: 'windows-latest'
+        description: 'Runner label for SonarCloud and Snyk. Windows builds the Windows and Apple targets. Empty picks Windows for those targets, otherwise Ubuntu. Set a macOS label only when the analysis build needs a Mac.'
 
       minverMinimumMajorMinor:
         type: string
