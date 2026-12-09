@@ -55,6 +55,7 @@ and analyzes workflow YAML in parallel. Both builds and both analyses must pass 
 | [`dotnet-build`](.github/actions/dotnet-build) | Restores, builds and optionally packs with the dotnet CLI. |
 | [`dotnet-build-file-based-apps`](.github/actions/dotnet-build-file-based-apps) | Builds every C# file-based app that matches a set of globs. |
 | [`dotnet-test`](.github/actions/dotnet-test) | Runs tests on Microsoft.Testing.Platform with native coverage. |
+| [`android-emulator-test`](.github/actions/android-emulator-test) | Boots an Android emulator and runs a test project on it. Linux x64 only. |
 | [`detect-changes`](.github/actions/detect-changes) | Reports changes to workflows, code and projects with Apple targets. |
 
 ### Analysis and coverage
