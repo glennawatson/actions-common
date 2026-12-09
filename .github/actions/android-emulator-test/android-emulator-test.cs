@@ -35,6 +35,9 @@ internal static partial class Program
     /// <summary>The device profile the virtual device copies.</summary>
     private const string DeviceProfile = "pixel_7";
 
+    /// <summary>The variable naming the folder of virtual devices, read by both avdmanager and the emulator.</summary>
+    private const string AvdHomeVariable = "ANDROID_AVD_HOME";
+
     /// <summary>The KVM device the emulator needs for hardware acceleration.</summary>
     private const string KvmDevice = "/dev/kvm";
 
@@ -77,12 +80,15 @@ internal static partial class Program
 
         var workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") ?? Directory.GetCurrentDirectory();
         var image = $"system-images;android-{apiLevel};{target};{abi}";
-        if (!await PrepareAsync(sdk, image, cancellation.Token).ConfigureAwait(false))
+
+        // avdmanager follows XDG_CONFIG_HOME, which the runners set, but the emulator does not, so both get the same folder.
+        var avdHome = Directory.CreateDirectory(Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP") ?? Path.GetTempPath(), "android-avd")).FullName;
+        if (!await PrepareAsync(sdk, image, avdHome, cancellation.Token).ConfigureAwait(false))
         {
             return SetupFailed;
         }
 
-        using var emulator = StartEmulator(sdk);
+        using var emulator = StartEmulator(sdk, avdHome);
         try
         {
             return await WaitForBootAsync(sdk, emulator, TimeSpan.FromSeconds(bootSeconds), cancellation.Token).ConfigureAwait(false)
@@ -98,13 +104,15 @@ internal static partial class Program
     /// <summary>Installs the emulator and the system image, creates the virtual device and makes sure this user can use KVM.</summary>
     /// <param name="sdk">The Android SDK folder.</param>
     /// <param name="image">The system image package.</param>
+    /// <param name="avdHome">The folder the virtual device is created in.</param>
     /// <param name="cancellationToken">Cancels the setup.</param>
     /// <returns>Whether every step succeeded.</returns>
-    private static async Task<bool> PrepareAsync(string sdk, string image, CancellationToken cancellationToken)
+    private static async Task<bool> PrepareAsync(string sdk, string image, string avdHome, CancellationToken cancellationToken)
     {
         var tools = Path.Combine(sdk, "cmdline-tools", "latest", "bin");
         ProcessStartInfo install = new(Path.Combine(tools, "sdkmanager"), ["--install", EmulatorPackage, PlatformToolsPackage, image]);
         ProcessStartInfo create = new(Path.Combine(tools, "avdmanager"), ["create", "avd", "--force", "-n", DeviceName, "-k", image, "-d", DeviceProfile]);
+        create.Environment[AvdHomeVariable] = avdHome;
 
         // sdkmanager asks to accept each license it has not seen; avdmanager asks whether to make a custom hardware profile.
         return await RunAnsweredAsync("Install the emulator and system image", install, "y", LicenseAnswers, cancellationToken).ConfigureAwait(false)
@@ -130,17 +138,19 @@ internal static partial class Program
 
     /// <summary>Starts the emulator without a window, audio or snapshots.</summary>
     /// <param name="sdk">The Android SDK folder.</param>
+    /// <param name="avdHome">The folder holding the virtual device.</param>
     /// <returns>The emulator process.</returns>
     /// <exception cref="InvalidOperationException">The emulator did not start.</exception>
-    private static Process StartEmulator(string sdk)
+    private static Process StartEmulator(string sdk, string avdHome)
     {
         Console.WriteLine($"Starting {DeviceName} as {Serial}.");
         string[] options = ["-avd", DeviceName, "-port", EmulatorPort.ToString(CultureInfo.InvariantCulture)];
 
         // Guest rendering needs no host graphics libraries; swiftshader_indirect crashes on some hosts.
         string[] headless = ["-no-window", "-no-audio", "-no-boot-anim", "-no-snapshot", "-no-metrics", "-gpu", "guest"];
-        return Process.Start(new ProcessStartInfo(Path.Combine(sdk, EmulatorPackage, EmulatorPackage), [.. options, .. headless]))
-            ?? throw new InvalidOperationException("The emulator did not start.");
+        var start = new ProcessStartInfo(Path.Combine(sdk, EmulatorPackage, EmulatorPackage), [.. options, .. headless]);
+        start.Environment[AvdHomeVariable] = avdHome;
+        return Process.Start(start) ?? throw new InvalidOperationException("The emulator did not start.");
     }
 
     /// <summary>Waits until Android reports that it has booted.</summary>
