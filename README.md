@@ -47,7 +47,7 @@ Pin a full commit SHA. Renovate updates the pin. Each input has a `description` 
 - SonarCloud and Snyk run on `analysisRunner`, default `windows-latest`. They never run on macOS.
 - SonarCloud runs when `SONAR_TOKEN` is passed and imports the merged coverage from the test runs. Use the `sonar*` inputs to change the project key, organisation, exclusions and ignored rules.
 - Snyk runs when `SNYK_TOKEN` and `SNYK_ORG_ID` are passed. Findings are advisory and fork pull requests are skipped. Configure it with Actions variables: `SNYK_PROJECT_FILE`, `SNYK_TARGET_FRAMEWORK`, `SNYK_CODE_ENABLED`, `SNYK_SECRETS_ENABLED`, `SNYK_IAC_PATH`, `SNYK_CONTAINER_DOCKERFILE`, `SNYK_CONTAINER_CONTEXT` and `SNYK_API`.
-- Only default branch runs publish to Snyk, so each repository keeps one set of projects. Pull requests are scanned and commented on, but never published. Dependency project names follow the runner's file paths, so changing the runner creates new projects.
+- Only default branch runs publish to Snyk, so each repository keeps one set of projects. Pull requests are scanned and commented on, but never published. Those runs build the solution first and publish one dependency project per project file, holding the packages of every target framework. It is sent with the request the Snyk CLI uses, which is not part of Snyk's documented API.
 
 ## Composite actions
 
