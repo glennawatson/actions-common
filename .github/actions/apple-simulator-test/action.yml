@@ -1,5 +1,5 @@
 name: Apple simulator test
-description: Boot an iOS or tvOS simulator, run a test project on it with dotnet test, then shut it down. macOS runners only.
+description: Boot an iOS or tvOS simulator, and run a test project on it with dotnet test. macOS runners only.
 
 inputs:
   project:

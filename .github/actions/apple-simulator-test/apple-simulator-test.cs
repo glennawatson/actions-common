@@ -12,7 +12,7 @@ using System.Text.Json;
 
 return await Program.RunAsync(args).ConfigureAwait(false);
 
-/// <summary>Boots an iOS or tvOS simulator, runs a test project on it with dotnet test, then shuts the simulator down.</summary>
+/// <summary>Boots an iOS or tvOS simulator, and runs a test project on it with dotnet test.</summary>
 internal static partial class Program
 {
     /// <summary>The exit code for missing or invalid arguments.</summary>
@@ -30,11 +30,15 @@ internal static partial class Program
     /// <summary>The simctl state of a running simulator.</summary>
     private const string BootedState = "Booted";
 
-    /// <summary>The seconds the simulator gets to shut down.</summary>
-    private const int ShutdownSeconds = 60;
+    /// <summary>The simctl property that names a runtime or device type.</summary>
+    private const string IdentifierProperty = "identifier";
 
     /// <summary>The simulator platforms, by target framework platform.</summary>
-    private static readonly Dictionary<string, SimulatorPlatform> Platforms = new(StringComparer.OrdinalIgnoreCase) { ["ios"] = new("iOS", "iPhone"), ["tvos"] = new("tvOS", "Apple TV") };
+    private static readonly Dictionary<string, SimulatorPlatform> Platforms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ios"] = new("iOS", "iPhone", "iphonesimulator"),
+        ["tvos"] = new("tvOS", "Apple TV", "appletvsimulator"),
+    };
 
     /// <summary>Runs the tests on a booted simulator.</summary>
     /// <param name="args">The test project, target framework, configuration, device name and boot timeout in seconds.</param>
@@ -69,55 +73,135 @@ internal static partial class Program
             cancellation.Cancel();
         };
 
-        if (await FindSimulatorAsync(platform, deviceName, cancellation.Token).ConfigureAwait(false) is not { } simulator)
+        if (await ChooseSimulatorAsync(platform, deviceName, cancellation.Token).ConfigureAwait(false) is not { } simulator)
         {
-            Console.WriteLine($"::error::No available {platform.Name} simulator matches '{(deviceName is "" ? platform.DevicePrefix : deviceName)}'.");
             return SetupFailed;
         }
 
         Console.WriteLine($"Using {simulator.Name} on {platform.Name} {simulator.Version} ({simulator.Udid}).");
-        var booted = simulator.State != BootedState;
-        try
-        {
-            if (!await BootAsync(simulator.Udid, TimeSpan.FromSeconds(bootSeconds), booted, cancellation.Token).ConfigureAwait(false))
-            {
-                return SetupFailed;
-            }
 
-            var workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") ?? Directory.GetCurrentDirectory();
-            return await TestAsync(Path.GetFullPath(project, workspace), framework, configuration, simulator.Udid, cancellation.Token).ConfigureAwait(false);
-        }
-        finally
+        // A hosted runner is discarded after the job, so nothing is shut down or deleted afterwards.
+        if (!await BootAsync(simulator.Udid, TimeSpan.FromSeconds(bootSeconds), simulator.State != BootedState, cancellation.Token).ConfigureAwait(false))
         {
-            if (booted)
-            {
-                using var shutdown = new CancellationTokenSource(TimeSpan.FromSeconds(ShutdownSeconds));
-                _ = await RunStepAsync("Shut the simulator down", Simctl("shutdown", simulator.Udid), shutdown.Token).ConfigureAwait(false);
-            }
+            return SetupFailed;
         }
+
+        var workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") ?? Directory.GetCurrentDirectory();
+        return await TestAsync(Path.GetFullPath(project, workspace), framework, configuration, simulator.Udid, cancellation.Token).ConfigureAwait(false);
     }
 
-    /// <summary>Finds an available simulator on the platform's newest runtime whose name matches.</summary>
+    /// <summary>Picks the simulator to test on: a device on the runtime that matches the selected Xcode's SDK, made when the image has none.</summary>
     /// <param name="platform">The simulator platform.</param>
     /// <param name="deviceName">The exact device name, or empty for the platform's first device.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>
-    /// <returns>The simulator, or <see langword="null"/> when none matches.</returns>
-    private static async Task<Simulator?> FindSimulatorAsync(SimulatorPlatform platform, string deviceName, CancellationToken cancellationToken)
+    /// <returns>The simulator, or <see langword="null"/> after reporting why none could be chosen.</returns>
+    private static async Task<Simulator?> ChooseSimulatorAsync(SimulatorPlatform platform, string deviceName, CancellationToken cancellationToken)
     {
-        using var list = JsonDocument.Parse(await ReadAsync(Simctl("list", "devices", "available", "--json"), cancellationToken).ConfigureAwait(false));
-        var runtimePrefix = $"{RuntimePrefix}{platform.Name}-";
-        Simulator? best = null;
-        foreach (var runtime in list.RootElement.GetProperty("devices").EnumerateObject())
+        if (await FindRuntimeAsync(platform, cancellationToken).ConfigureAwait(false) is not { } runtime)
         {
-            if (!TryParseVersion(runtime.Name, runtimePrefix, out var version) || (best is not null && version <= best.Version))
+            Console.WriteLine($"::error::No {platform.Name} simulator runtime matches the selected Xcode's SDK.");
+            return null;
+        }
+
+        var simulator = await FindSimulatorAsync(runtime, platform, deviceName, cancellationToken).ConfigureAwait(false)
+            ?? await CreateSimulatorAsync(runtime, platform, deviceName, cancellationToken).ConfigureAwait(false);
+        if (simulator is null)
+        {
+            Console.WriteLine($"::error::No available {platform.Name} {runtime.Version} simulator matches '{(deviceName is "" ? platform.DevicePrefix : deviceName)}'.");
+        }
+
+        return simulator;
+    }
+
+    /// <summary>
+    /// Finds the simulator runtime that matches the selected Xcode's SDK, downloading it when the runner image does not have it. The image
+    /// installs no simulator runtimes for an Xcode release candidate, and an Apple workload built for that SDK cannot deploy to another runtime.
+    /// </summary>
+    /// <param name="platform">The simulator platform.</param>
+    /// <param name="cancellationToken">Cancels the lookup and download.</param>
+    /// <returns>The runtime, or <see langword="null"/> when none matches even after the download.</returns>
+    private static async Task<SimulatorRuntime?> FindRuntimeAsync(SimulatorPlatform platform, CancellationToken cancellationToken)
+    {
+        var sdk = Version.Parse((await ReadAsync(new("xcrun", ["--sdk", platform.SdkName, "--show-sdk-version"]), cancellationToken).ConfigureAwait(false)).Trim());
+        if (await ListRuntimeAsync(platform, sdk, cancellationToken).ConfigureAwait(false) is { } installed)
+        {
+            return installed;
+        }
+
+        var downloaded = await RunStepAsync($"Download the {platform.Name} {sdk} simulator runtime", new("xcodebuild", ["-downloadPlatform", platform.Name]), cancellationToken).ConfigureAwait(false);
+        return downloaded ? await ListRuntimeAsync(platform, sdk, cancellationToken).ConfigureAwait(false) : null;
+    }
+
+    /// <summary>Lists the available simulator runtimes and picks the one of the platform whose major and minor version are the SDK's.</summary>
+    /// <param name="platform">The simulator platform.</param>
+    /// <param name="sdk">The SDK version.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The runtime, or <see langword="null"/> when none is installed.</returns>
+    private static async Task<SimulatorRuntime?> ListRuntimeAsync(SimulatorPlatform platform, Version sdk, CancellationToken cancellationToken)
+    {
+        using var list = JsonDocument.Parse(await ReadAsync(Simctl("list", "runtimes", "available", "--json"), cancellationToken).ConfigureAwait(false));
+        var runtimePrefix = $"{RuntimePrefix}{platform.Name}-";
+        foreach (var runtime in list.RootElement.GetProperty("runtimes").EnumerateArray())
+        {
+            var identifier = runtime.GetProperty(IdentifierProperty).GetString() ?? string.Empty;
+            if (!TryParseVersion(identifier, runtimePrefix, out var version) || version.Major != sdk.Major || version.Minor != sdk.Minor)
             {
                 continue;
             }
 
-            best = FindDevice(runtime.Value, deviceName is "" ? platform.DevicePrefix : deviceName, deviceName is "", version) ?? best;
+            var types = new List<DeviceType>();
+            foreach (var type in runtime.GetProperty("supportedDeviceTypes").EnumerateArray())
+            {
+                types.Add(new(type.GetProperty(IdentifierProperty).GetString() ?? string.Empty, type.GetProperty("name").GetString() ?? string.Empty));
+            }
+
+            return new(identifier, version, types);
         }
 
-        return best;
+        return null;
+    }
+
+    /// <summary>Makes a simulator on the runtime when the runner image has no device for it.</summary>
+    /// <param name="runtime">The runtime.</param>
+    /// <param name="platform">The simulator platform.</param>
+    /// <param name="deviceName">The exact device name, or empty for the platform's first device.</param>
+    /// <param name="cancellationToken">Cancels the creation.</param>
+    /// <returns>The simulator, or <see langword="null"/> when no device type matches.</returns>
+    private static async Task<Simulator?> CreateSimulatorAsync(SimulatorRuntime runtime, SimulatorPlatform platform, string deviceName, CancellationToken cancellationToken)
+    {
+        var match = deviceName is "" ? platform.DevicePrefix : deviceName;
+        foreach (var type in runtime.DeviceTypes)
+        {
+            if (deviceName is "" ? !type.Name.StartsWith(match, StringComparison.Ordinal) : type.Name != match)
+            {
+                continue;
+            }
+
+            var udid = (await ReadAsync(Simctl("create", type.Name, type.Identifier, runtime.Identifier), cancellationToken).ConfigureAwait(false)).Trim();
+            return new(udid, type.Name, "Shutdown", runtime.Version);
+        }
+
+        return null;
+    }
+
+    /// <summary>Finds an available simulator on the runtime whose name matches.</summary>
+    /// <param name="runtime">The runtime.</param>
+    /// <param name="platform">The simulator platform.</param>
+    /// <param name="deviceName">The exact device name, or empty for the platform's first device.</param>
+    /// <param name="cancellationToken">Cancels the lookup.</param>
+    /// <returns>The simulator, or <see langword="null"/> when none matches.</returns>
+    private static async Task<Simulator?> FindSimulatorAsync(SimulatorRuntime runtime, SimulatorPlatform platform, string deviceName, CancellationToken cancellationToken)
+    {
+        using var list = JsonDocument.Parse(await ReadAsync(Simctl("list", "devices", "available", "--json"), cancellationToken).ConfigureAwait(false));
+        foreach (var devices in list.RootElement.GetProperty("devices").EnumerateObject())
+        {
+            if (devices.Name == runtime.Identifier)
+            {
+                return FindDevice(devices.Value, deviceName is "" ? platform.DevicePrefix : deviceName, deviceName is "", runtime.Version);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Finds the first device of one runtime whose name matches.</summary>
@@ -240,5 +324,17 @@ internal static partial class Program
     /// <summary>A simulator platform.</summary>
     /// <param name="Name">The platform name in simctl runtime identifiers, such as iOS.</param>
     /// <param name="DevicePrefix">The device name prefix chosen when no device name is given.</param>
-    private sealed record SimulatorPlatform(string Name, string DevicePrefix);
+    /// <param name="SdkName">The simulator SDK name that xcrun takes, such as iphonesimulator.</param>
+    private sealed record SimulatorPlatform(string Name, string DevicePrefix, string SdkName);
+
+    /// <summary>An installed simulator runtime.</summary>
+    /// <param name="Identifier">The runtime identifier, such as com.apple.CoreSimulator.SimRuntime.iOS-27-3.</param>
+    /// <param name="Version">The runtime version.</param>
+    /// <param name="DeviceTypes">The device types the runtime can host.</param>
+    private sealed record SimulatorRuntime(string Identifier, Version Version, List<DeviceType> DeviceTypes);
+
+    /// <summary>A kind of simulated device.</summary>
+    /// <param name="Identifier">The device type identifier.</param>
+    /// <param name="Name">The device type name, such as iPhone 18 Pro Max.</param>
+    private sealed record DeviceType(string Identifier, string Name);
 }
