@@ -79,6 +79,18 @@ on:
         type: boolean
         default: false
         description: 'If true, run workload restore (all OSes)'
+      linuxPackages:
+        type: string
+        default: ''
+        description: 'Optional whitespace-separated apt packages to install on the Linux build before it builds and tests, for tests that need system libraries or a virtual display (e.g. "mesa-vulkan-drivers xvfb"). Empty = none.'
+      macosPackages:
+        type: string
+        default: ''
+        description: 'Optional whitespace-separated Homebrew packages to install on the macOS build before it builds and tests. Empty = none.'
+      windowsPackages:
+        type: string
+        default: ''
+        description: 'Optional whitespace-separated Chocolatey packages to install on both Windows builds before they build and test. The Windows runner images ship Chocolatey, not winget. Empty = none.'
 
       mergedCoverageArtifactName:
         type: string
@@ -320,6 +332,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Install Windows packages
+        if: runner.os == 'Windows' && inputs.windowsPackages != ''
+        env:
+          WINDOWS_PACKAGES: ${{ inputs.windowsPackages }}
+        run: choco install --yes --no-progress $WINDOWS_PACKAGES
+
       - name: Setup .NET Environment
         id: environment
         uses: $/.github/actions/dotnet-environment
@@ -372,6 +390,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+
+      - name: Refresh the apt package lists
+        if: runner.os == 'Linux' && inputs.linuxPackages != ''
+        run: sudo apt-get update
+
+      - name: Install Linux packages
+        if: runner.os == 'Linux' && inputs.linuxPackages != ''
+        env:
+          LINUX_PACKAGES: ${{ inputs.linuxPackages }}
+        run: sudo apt-get install --yes $LINUX_PACKAGES
+
+      - name: Install macOS packages
+        if: runner.os == 'macOS' && inputs.macosPackages != ''
+        env:
+          MACOS_PACKAGES: ${{ inputs.macosPackages }}
+        run: brew install $MACOS_PACKAGES
 
       - name: Setup .NET Environment
         uses: $/.github/actions/dotnet-environment
