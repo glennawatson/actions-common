@@ -42,6 +42,10 @@ Pin a full commit SHA. Renovate updates the pin. Each input has a `description` 
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
 | [`workflow-common-create-release.yml`](.github/workflows/workflow-common-create-release.yml) | Creates a GitHub release. |
 
+## Windows runners
+
+- `workflow-common-setup-and-build.yml` builds Windows on x64 and Arm64 by default. Pass `windowsRunners: '["windows-latest"]'` to build on x64 only.
+
 ## Analysis
 
 - SonarCloud and Snyk run on `analysisRunner`, default `windows-latest`. They never run on macOS.
