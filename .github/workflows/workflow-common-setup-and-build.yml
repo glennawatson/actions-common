@@ -87,6 +87,10 @@ on:
         type: string
         default: ''
         description: 'Optional whitespace-separated Homebrew packages to install on the macOS build before it builds and tests. Empty = none.'
+      setupApp:
+        type: string
+        default: ''
+        description: 'Optional path, relative to the repository root, of a file-based C# app run with "dotnet run --file" on every Linux, macOS and Windows build after .NET is set up and before it builds and tests, for setup that is not a package, such as starting a service. The app checks which system it is on. Empty = none.'
       windowsPackages:
         type: string
         default: ''
@@ -353,6 +357,12 @@ jobs:
           minver-auto-increment: ${{ inputs.minverAutoIncrement }}
           minver-default-pre-release-identifiers: ${{ inputs.minverDefaultPreReleaseIdentifiers }}
 
+      - name: Run the setup app
+        if: inputs.setupApp != ''
+        env:
+          SETUP_APP: ${{ inputs.setupApp }}
+        run: dotnet run --file "$SETUP_APP"
+
       - name: Build
         uses: $/.github/actions/dotnet-build
         with:
@@ -421,6 +431,12 @@ jobs:
           minver-minimum-major-minor: ${{ inputs.minverMinimumMajorMinor }}
           minver-auto-increment: ${{ inputs.minverAutoIncrement }}
           minver-default-pre-release-identifiers: ${{ inputs.minverDefaultPreReleaseIdentifiers }}
+
+      - name: Run the setup app
+        if: inputs.setupApp != ''
+        env:
+          SETUP_APP: ${{ inputs.setupApp }}
+        run: dotnet run --file "$SETUP_APP"
 
       - name: Build
         uses: $/.github/actions/dotnet-build
