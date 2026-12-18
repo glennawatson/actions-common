@@ -340,6 +340,7 @@ jobs:
         if: runner.os == 'Windows' && inputs.windowsPackages != ''
         env:
           WINDOWS_PACKAGES: ${{ inputs.windowsPackages }}
+        shell: bash
         run: choco install --yes --no-progress $WINDOWS_PACKAGES
 
       - name: Setup .NET Environment
@@ -361,6 +362,7 @@ jobs:
         if: inputs.setupApp != ''
         env:
           SETUP_APP: ${{ inputs.setupApp }}
+        shell: bash
         run: dotnet run --file "$SETUP_APP"
 
       - name: Build
