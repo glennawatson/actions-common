@@ -23,7 +23,6 @@ var assetName = architecture switch
     Architecture.X64 or Architecture.Arm64 when OperatingSystem.IsWindows() => "snyk-win.exe",
     Architecture.X64 when OperatingSystem.IsLinux() => "snyk-linux",
     Architecture.Arm64 when OperatingSystem.IsLinux() => "snyk-linux-arm64",
-    Architecture.X64 when OperatingSystem.IsMacOS() => "snyk-macos",
     Architecture.Arm64 when OperatingSystem.IsMacOS() => "snyk-macos-arm64",
     _ => throw new PlatformNotSupportedException($"No Snyk executable is available for {RuntimeInformation.OSDescription} ({architecture})."),
 };
