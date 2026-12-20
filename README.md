@@ -42,7 +42,9 @@ Pin a full commit SHA. Renovate updates the pin. Each input has a `description` 
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
 | [`workflow-common-create-release.yml`](.github/workflows/workflow-common-create-release.yml) | Creates a GitHub release. |
 
-## Android device tests
+## Device tests
+
+Pass the path of an iOS launcher in `iosTestProject` to run an iPhone simulator for changes to iOS or shared Apple projects. The job uses the shared macOS runner and Xcode settings. Only the launcher needs the iOS workload. It receives the simulator target as `IosDeviceTarget`.
 
 Set `androidTestProject` in the shared setup and build workflow to the path of an instrumentation project from the checkout root. Set `androidTestFramework` to override `net11.0-android`. The emulator job exposes that framework as the MSBuild property `AndroidDeviceTarget` so projects can keep plain .NET targets for desktop builds.
 

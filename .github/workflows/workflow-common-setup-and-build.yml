@@ -50,6 +50,16 @@ on:
         default: 'net11.0-android'
         description: 'Android framework used only for the instrumentation app.'
 
+      iosTestProject:
+        type: string
+        default: ''
+        description: 'iOS launcher project relative to the checkout. Empty disables simulator tests.'
+
+      iosTestFramework:
+        type: string
+        default: 'net11.0-ios'
+        description: 'iOS framework used only for the simulator app.'
+
       # Keep these defaults together until macos-latest provides Xcode 27.3.
       macosRunner:
         type: string
@@ -201,6 +211,7 @@ jobs:
       code: ${{ steps.changes.outputs.code }}
       macos: ${{ steps.changes.outputs.macos }}
       android: ${{ steps.changes.outputs.android }}
+      ios: ${{ steps.changes.outputs.ios }}
       # Job conditions cannot read secrets. Pass only whether they are present.
       snyk-configured: ${{ secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '' }}
       sonar-configured: ${{ secrets.SONAR_TOKEN != '' }}
@@ -217,6 +228,7 @@ jobs:
         with:
           checkout: 'false'
           detect-android: ${{ inputs.performTests && inputs.androidTestProject != '' }}
+          detect-ios: ${{ inputs.performTests && inputs.iosTestProject != '' }}
           detect-analysis-runner: ${{ inputs.analysisRunner == '' && (secrets.SONAR_TOKEN != '' || (secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '')) }}
 
   android-tests:
@@ -251,6 +263,35 @@ jobs:
         with:
           project: ${{ inputs.androidTestProject }}
           framework: ${{ inputs.androidTestFramework }}
+
+  ios-tests:
+    name: iOS simulator tests
+    needs: changes
+    if: inputs.performTests && inputs.iosTestProject != '' && needs.changes.outputs.ios == 'true'
+    runs-on: ${{ inputs.macosRunner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup .NET and Xcode
+        uses: $/.github/actions/dotnet-environment
+        with:
+          stamp-version: 'false'
+          xcode-version: ${{ inputs.xcodeVersion }}
+      - name: Install iOS workload
+        run: dotnet workload install ios --skip-manifest-update
+      - name: Run tests on an iPhone simulator
+        uses: $/.github/actions/apple-simulator-test
+        env:
+          IosDeviceTarget: ${{ inputs.iosTestFramework }}
+        with:
+          project: ${{ inputs.iosTestProject }}
+          framework: ${{ inputs.iosTestFramework }}
 
   snyk:
     name: Snyk

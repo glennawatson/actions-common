@@ -11,6 +11,9 @@ inputs:
   detect-android:
     description: Check whether the changed projects need Android device tests.
     default: 'false'
+  detect-ios:
+    description: Check whether iOS or shared Apple projects need simulator tests.
+    default: 'false'
   detect-analysis-runner:
     description: Choose a runner for analysis of the entire checkout, not only the changed projects.
     default: 'false'
@@ -28,6 +31,9 @@ outputs:
   android:
     description: "'true' when an affected project has an Android name, package ID or target."
     value: ${{ steps.detect.outputs.android }}
+  ios:
+    description: "'true' when an affected project has an iOS or shared Apple name, package ID or iOS target."
+    value: ${{ steps.detect.outputs.ios }}
   analysis-runner:
     description: The runner suited to the platforms declared in the checkout.
     value: ${{ steps.detect.outputs.analysis-runner }}
@@ -54,6 +60,7 @@ runs:
         BEFORE: ${{ github.event.before }}
         DETECT_MACOS: ${{ inputs.detect-macos }}
         DETECT_ANDROID: ${{ inputs.detect-android }}
+        DETECT_IOS: ${{ inputs.detect-ios }}
         DETECT_ANALYSIS_RUNNER: ${{ inputs.detect-analysis-runner }}
       working-directory: ${{ runner.temp }}
       run: dotnet run --file "$GITHUB_ACTION_PATH/detect-changes.cs" -- "$EVENT_NAME" "$BEFORE" "$DETECT_MACOS" "$DETECT_ANALYSIS_RUNNER"

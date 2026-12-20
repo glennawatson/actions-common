@@ -96,16 +96,16 @@ internal static partial class Program
         }
 
         var macOs = detectMacOs && await AffectsPlatformAsync(files, baseline, new(HasMacOsTarget, HasMacOsPackageName, HasAppleName, HasMacOsPaths), cancellationToken).ConfigureAwait(false);
-        var android = string.Equals(GetEnvironmentVariable("DETECT_ANDROID"), "true", StringComparison.OrdinalIgnoreCase)
-            && await AffectsPlatformAsync(files, baseline, new(HasAndroidTarget, static _ => false, HasAndroidName, null), cancellationToken).ConfigureAwait(false);
+        var android = await AffectsDeviceAsync("DETECT_ANDROID", files, baseline, HasAndroidTarget, HasAndroidName, cancellationToken).ConfigureAwait(false);
+        var ios = await AffectsDeviceAsync("DETECT_IOS", files, baseline, HasIosTarget, HasIosName, cancellationToken).ConfigureAwait(false);
         var analysisRunner = detectAnalysisRunner && code
             ? await DetectAnalysisRunnerAsync(cancellationToken).ConfigureAwait(false)
             : string.Empty;
 
-        Console.WriteLine($"Changed files: {files?.Length ?? 0}. Code: {code}. Workflows: {workflows}. macOS: {macOs}. Android: {android}. Analysis runner: {analysisRunner}.");
+        Console.WriteLine($"Changed files: {files?.Length ?? 0}. Code: {code}. Workflows: {workflows}. macOS: {macOs}. Android: {android}. iOS: {ios}. Analysis runner: {analysisRunner}.");
         await File.AppendAllLinesAsync(
             GetEnvironmentVariable("GITHUB_OUTPUT")!,
-            [$"code={Format(code)}", $"workflows={Format(workflows)}", $"macos={Format(macOs)}", $"android={Format(android)}", $"analysis-runner={analysisRunner}"],
+            [$"code={Format(code)}", $"workflows={Format(workflows)}", $"macos={Format(macOs)}", $"android={Format(android)}", $"ios={Format(ios)}", $"analysis-runner={analysisRunner}"],
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -130,6 +130,18 @@ internal static partial class Program
         var result = await Process.RunAsync("git", ["fetch", "--no-tags", "--depth=1", "origin", before], cancellationToken: cancellationToken).ConfigureAwait(false);
         return result.ExitCode == 0 ? before : null;
     }
+
+    /// <summary>Only a device project's own name or target selects an opted-in device run.</summary>
+    /// <param name="setting">The action input's environment variable.</param>
+    /// <param name="files">The changed paths.</param>
+    /// <param name="baseline">The previous revision.</param>
+    /// <param name="target">Matches SDK targets.</param>
+    /// <param name="name">Matches project names and package IDs.</param>
+    /// <param name="cancellationToken">Cancels Git commands and XML reads.</param>
+    /// <returns>Whether to run the device tests.</returns>
+    private static async Task<bool> AffectsDeviceAsync(string setting, string[]? files, string? baseline, Func<string, bool> target, Func<string, bool> name, CancellationToken cancellationToken) =>
+        string.Equals(GetEnvironmentVariable(setting), "true", StringComparison.OrdinalIgnoreCase)
+        && await AffectsPlatformAsync(files, baseline, new(target, static _ => false, name, null), cancellationToken).ConfigureAwait(false);
 
     /// <summary>Checks the changed paths and their containing projects in both revisions.</summary>
     /// <param name="files">The changed paths.</param>
@@ -640,6 +652,27 @@ internal static partial class Program
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool HasMacOsPackageName(string value) =>
         Array.Exists(value.Split(['.', '-', '_', ';'], StringSplitOptions.RemoveEmptyEntries), IsMacPlatform);
+
+    /// <summary>Includes shared Apple projects in the iPhone simulator run.</summary>
+    /// <param name="value">Project name or package ID.</param>
+    /// <returns>Whether the name identifies iOS or shared Apple code.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool HasIosName(string value) =>
+        Array.Exists(
+            value.Split(['.', '-', '_'], StringSplitOptions.TrimEntries),
+            static part => part.Equals(Ios, StringComparison.OrdinalIgnoreCase) || part.Equals("Apple", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Checks iOS target frameworks, platform identifiers and device or simulator runtimes.</summary>
+    /// <param name="value">The declared target list.</param>
+    /// <returns>Whether the list includes iOS.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool HasIosTarget(string value) =>
+        Array.Exists(
+            value.Split(';', StringSplitOptions.TrimEntries),
+            static target => target.Equals(Ios, StringComparison.OrdinalIgnoreCase)
+                || target.StartsWith("ios-", StringComparison.OrdinalIgnoreCase)
+                || target.StartsWith("iossimulator-", StringComparison.OrdinalIgnoreCase)
+                || (target.StartsWith("net", StringComparison.OrdinalIgnoreCase) && target.Contains("-ios", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Matches Android as a whole project or package name segment.</summary>
     /// <param name="value">Project name or package ID.</param>
