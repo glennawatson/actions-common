@@ -1,4 +1,6 @@
-#!/usr/bin/env dotnet run
+#!/usr/bin/env -S dotnet run --file
+#:include ../GitHubActions.cs
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
@@ -10,7 +12,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using ActionsCommon;
 using static System.Environment;
 
 const int UsageError = 2;
@@ -31,7 +33,7 @@ const string Image = "snyk-scan:ci";
 
 if (args is not [var mode, var target, var option, var directory, var skipReason])
 {
-    Console.WriteLine("::error::Expected the scan mode, target, option, directory and skip reason.");
+    GitHubActions.Error("Expected the scan mode, target, option, directory and skip reason.");
     return UsageError;
 }
 
@@ -42,8 +44,14 @@ var title = mode switch
     Secrets => "Hardcoded secrets",
     Infrastructure => "Infrastructure as code",
     Container => "Container image",
-    _ => throw new ArgumentException("Unknown Snyk scan mode.", nameof(mode)),
+    _ => null,
 };
+
+if (title is null)
+{
+    GitHubActions.Error($"Unknown Snyk scan mode '{mode}'.");
+    return UsageError;
+}
 
 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(ScanTimeoutMinutes));
 
@@ -84,11 +92,11 @@ if (mode is Container)
     var build = Program.Command("docker", workingDirectory, ["build", "--file", option, "--tag", Image, target]);
     _ = build.Environment.Remove("SNYK_TOKEN");
     _ = build.Environment.Remove("SNYK_CFG_ORG");
-    var result = await Process.RunAsync(build, cancellationToken);
-    if (result.ExitCode is not 0)
+    var buildExit = await GitHubActions.RunGroupAsync($"Build container image {Image}", build, reportFailure: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+    if (buildExit is not 0)
     {
-        var buildStatus = $"Image build failed (exit {result.ExitCode}). The docker build output is in the job log.";
-        await Program.WriteSummaryAsync(title, (buildStatus, null), null, showDetails, true, ("🟠 Scan failed", commentPath), cancellationToken);
+        var buildStatus = $"Image build failed (exit {buildExit}). The docker build output is in the job log.";
+        await Program.WriteSummaryAsync(title, (buildStatus, null), null, showDetails, true, ("🟠 Scan failed", commentPath), cancellationToken).ConfigureAwait(false);
         return 0;
     }
 }
@@ -128,6 +136,8 @@ scanArguments.Add($"--sarif-file-output={reportPath}");
 
 try
 {
+    GitHubActions.Step($"Running Snyk scan: {title}...");
+
     // The secrets scan echoes nothing, so credential text and source snippets never reach the log.
     var (exitCode, failure) = await Program.RunSnykAsync(workingDirectory, scanArguments, showDetails, cancellationToken);
 
@@ -294,8 +304,11 @@ internal static partial class Program
         var result = await Process.RunAndCaptureTextAsync(command, cancellationToken);
         if (echo)
         {
-            await Console.Out.WriteAsync(result.StandardOutput.AsMemory(), cancellationToken);
-            await Console.Error.WriteAsync(result.StandardError.AsMemory(), cancellationToken);
+            using (GitHubActions.Group($"snyk {string.Join(' ', arguments)}"))
+            {
+                await Console.Out.WriteAsync(result.StandardOutput.AsMemory(), cancellationToken);
+                await Console.Error.WriteAsync(result.StandardError.AsMemory(), cancellationToken);
+            }
         }
 
         var exitCode = result.ExitStatus.ExitCode;
@@ -322,7 +335,15 @@ internal static partial class Program
         (string Badge, string? Path) comment,
         CancellationToken cancellationToken)
     {
-        Console.WriteLine($"::{(warning ? "warning" : "notice")} title=Snyk {title}::{status.Text}");
+        if (warning)
+        {
+            GitHubActions.Warning(status.Text, title: $"Snyk {title}");
+        }
+        else
+        {
+            GitHubActions.Notice(status.Text, title: $"Snyk {title}");
+        }
+
         var summaryPath = GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
         if (string.IsNullOrEmpty(summaryPath) && comment.Path is null)
         {
@@ -344,7 +365,7 @@ internal static partial class Program
             }
             catch (JsonException)
             {
-                Console.WriteLine("::warning title=Snyk summary::Could not read the SARIF findings.");
+                GitHubActions.Warning("Could not read the SARIF findings.", title: "Snyk summary");
                 _ = summary.AppendLine("The SARIF findings could not be read. See the job log.");
             }
         }
@@ -354,10 +375,7 @@ internal static partial class Program
         }
 
         var body = summary.AppendLine().ToString();
-        if (summaryPath is { Length: > 0 })
-        {
-            await File.AppendAllTextAsync(summaryPath, $"### Snyk: {title}\n\n{body}", cancellationToken);
-        }
+        await GitHubActions.AppendSummaryAsync($"### Snyk: {title}\n\n{body}", cancellationToken);
 
         if (comment.Path is not { } path)
         {
@@ -407,11 +425,11 @@ internal static partial class Program
             if (error is null)
             {
                 published++;
-                Console.WriteLine($"Published {destination.Repository}:{manifest.Path}");
+                GitHubActions.Success($"Published {destination.Repository}:{manifest.Path}");
                 continue;
             }
 
-            Console.WriteLine($"::warning title=Snyk publication::{manifest.Path}: {error}");
+            GitHubActions.Warning($"{manifest.Path}: {error}", title: "Snyk publication", file: manifest.Path);
             _ = failures.AppendLine(CultureInfo.InvariantCulture, $"- {Escape(manifest.Path)}: {error}");
         }
 
@@ -533,7 +551,7 @@ internal static partial class Program
     /// </remarks>
     private static string DescribeFailure(string output, bool includeDetail)
     {
-        var lines = AnsiEscape().Replace(output, string.Empty).Split('\n', StringSplitOptions.TrimEntries);
+        var lines = GitHubActions.StripAnsi(output).Split('\n', StringSplitOptions.TrimEntries);
         var start = Array.FindIndex(lines, static line => line.StartsWith(ErrorPrefix, StringComparison.Ordinal));
         if (start < 0)
         {
@@ -755,10 +773,6 @@ internal static partial class Program
         writer.WriteString("targetReference", destination.Reference);
         writer.WriteEndObject();
     }
-
-    /// <summary>Matches terminal colour and cursor codes in Snyk's output.</summary>
-    [GeneratedRegex(@"\x1B\[[0-9;?]*[A-Za-z]")]
-    private static partial Regex AnsiEscape();
 
     /// <summary>The union of the dependency graphs of every target framework of one project file.</summary>
     private sealed class MergedGraph

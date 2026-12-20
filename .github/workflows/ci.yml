@@ -60,6 +60,9 @@ jobs:
         with:
           category: /language:csharp
 
+      - name: Run GitHub Actions output tests
+        run: dotnet run --file .github/tests/GitHubActionsTests.cs -- --config-file .github/tests/testconfig.json
+
   build-windows:
     name: Build action apps (Windows)
     runs-on: windows-latest
@@ -78,6 +81,9 @@ jobs:
         uses: ./.github/actions/dotnet-build-file-based-apps
         with:
           apps: ${{ env.ACTION_APPS }}
+
+      - name: Run GitHub Actions output tests
+        run: dotnet run --file .github/tests/GitHubActionsTests.cs -- --config-file .github/tests/testconfig.json
 
   analyze-actions:
     name: Analyze GitHub Actions with CodeQL

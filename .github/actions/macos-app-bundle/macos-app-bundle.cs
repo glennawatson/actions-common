@@ -1,3 +1,6 @@
+#!/usr/bin/env -S dotnet run --file
+#:include ../GitHubActions.cs
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
@@ -7,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
+using ActionsCommon;
 
 return Program.Run();
 
@@ -105,9 +109,11 @@ internal static partial class Program
         var documentTypes = DocumentTypes(out var problem);
         if ((problem ?? CheckFiles(source, app, executable) ?? CheckIcons(icons) ?? CheckValues()) is { } message)
         {
-            Console.WriteLine($"::error::{message}");
+            GitHubActions.Error(message);
             return 1;
         }
+
+        GitHubActions.Step($"Laying out macOS app bundle {app}...");
 
         if (Directory.Exists(app))
         {
@@ -129,11 +135,11 @@ internal static partial class Program
         WritePlist(plist, executable, documentTypes);
         if ((CheckPlist(plist, executable) ?? (types is null ? "The written icns file is malformed." : null)) is { } invalid)
         {
-            Console.WriteLine($"::error::{invalid}");
+            GitHubActions.Error(invalid);
             return 1;
         }
 
-        Console.WriteLine($"Laid out {app}; the icon holds {string.Join(", ", types!)}.");
+        GitHubActions.Success($"Laid out {app}; the icon holds {string.Join(", ", types!)}.");
         return 0;
     }
 

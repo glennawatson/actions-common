@@ -1,4 +1,6 @@
+#!/usr/bin/env -S dotnet run --file
 #:package Refit
+#:include ../GitHubActions.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
@@ -10,6 +12,7 @@ using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
+using ActionsCommon;
 using Microsoft.Win32.SafeHandles;
 using Refit;
 
@@ -143,10 +146,11 @@ internal static partial class Program
         var (runtimeUrl, runtimeSha256, problem) = Runtime(Input("APPIMAGE_ARCH"), Input("APPIMAGE_RUNTIME_URL"), Input("APPIMAGE_RUNTIME_SHA256").ToLowerInvariant());
         if ((problem ?? CheckAppDir(appDir)) is { } message)
         {
-            Console.WriteLine($"::error::{message}");
+            GitHubActions.Error(message);
             return 1;
         }
 
+        GitHubActions.Step($"Downloading AppImage runtime from {runtimeUrl}...");
         var url = new Uri(runtimeUrl);
         var downloads = RestService.ForGenerated<IDownloadApi>(
             url.GetLeftPart(UriPartial.Authority),
@@ -165,9 +169,11 @@ internal static partial class Program
         var actual = Convert.ToHexStringLower(SHA256.HashData(runtime));
         if (actual != runtimeSha256)
         {
-            Console.WriteLine($"::error::The runtime from {runtimeUrl} has SHA-256 {actual}, expected {runtimeSha256}.");
+            GitHubActions.Error($"The runtime from {runtimeUrl} has SHA-256 {actual}, expected {runtimeSha256}.");
             return 1;
         }
+
+        GitHubActions.Info($"Verified runtime SHA-256 ({actual}). Packing {appDir}...");
 
         // AppRun and the listed files are executable even where the file system has no Unix modes, such as on Windows.
         HashSet<string> executables = ["AppRun"];
@@ -180,7 +186,7 @@ internal static partial class Program
         AddChildren(root, appDir, string.Empty, executables);
         var time = uint.TryParse(Input("SOURCE_DATE_EPOCH"), out var epoch) ? epoch : (uint)TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
         WriteAppImage(output, runtime, root, time);
-        Console.WriteLine($"Built {output}: {new FileInfo(output).Length} bytes, runtime {runtimeUrl}.");
+        GitHubActions.Success($"Built {output}: {new FileInfo(output).Length} bytes, runtime {runtimeUrl}.");
         return 0;
     }
 

@@ -1,3 +1,6 @@
+#!/usr/bin/env -S dotnet run --file
+#:include ../GitHubActions.cs
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
@@ -10,6 +13,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Unicode;
+using ActionsCommon;
 using Microsoft.Win32.SafeHandles;
 using static System.Environment;
 using Dependency = (string Name, Program.DependencyFlags Flags, string Version);
@@ -18,13 +22,29 @@ using Tags = System.Collections.Generic.SortedDictionary<int, (Program.HeaderTyp
 
 Directory.SetCurrentDirectory(GetEnvironmentVariable("GITHUB_WORKSPACE") ?? Directory.GetCurrentDirectory());
 
+var sourceFolder = Path.GetFullPath(Program.Input("RPM_SOURCE"));
+
+if (!Directory.Exists(sourceFolder))
+{
+    GitHubActions.Error($"Source folder not found: {sourceFolder}");
+    return 1;
+}
+
 var output = Program.Input("RPM_OUTPUT");
 
-var entries = Program.Build(output, TimeProvider.System);
+GitHubActions.Step($"Building RPM package {output} from {sourceFolder}...");
 
-Console.WriteLine($"Built {output}: {entries} entries.");
-
-return 0;
+try
+{
+    var entries = Program.Build(output, TimeProvider.System);
+    GitHubActions.Success($"Built {output}: {entries} entries.");
+    return 0;
+}
+catch (Exception ex) when (ex is ArgumentException or InvalidDataException or InvalidOperationException or IOException)
+{
+    GitHubActions.Error(ex.Message);
+    return 1;
+}
 
 /// <summary>Builds a binary RPM from a folder laid out as the installed tree.</summary>
 internal static partial class Program

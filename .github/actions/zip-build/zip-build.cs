@@ -1,18 +1,22 @@
+#!/usr/bin/env -S dotnet run --file
+#:include ../GitHubActions.cs
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
 using System.IO.Compression;
+using ActionsCommon;
 
 if (args is not [var source, var output])
 {
-    Console.WriteLine("::error::Expected the source folder and output zip arguments.");
+    GitHubActions.Error("Expected the source folder and output zip arguments.");
     return Program.UsageError;
 }
 
 if (!Directory.Exists(source))
 {
-    Console.WriteLine($"::error::source folder not found: {source}");
+    GitHubActions.Error($"Source folder not found: {source}");
     return 1;
 }
 
@@ -23,9 +27,11 @@ if (Path.GetDirectoryName(Path.GetFullPath(output)) is { Length: > 0 } folder)
 
 File.Delete(output);
 
+GitHubActions.Step($"Creating zip archive {output} from {source}...");
+
 await ZipFile.CreateFromDirectoryAsync(source, output, CompressionLevel.SmallestSize, includeBaseDirectory: true).ConfigureAwait(false);
 
-Console.WriteLine($"Wrote {output}.");
+GitHubActions.Success($"Wrote {output} ({new FileInfo(output).Length} bytes).");
 
 return 0;
 

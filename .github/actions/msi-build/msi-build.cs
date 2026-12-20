@@ -1,4 +1,6 @@
+#!/usr/bin/env -S dotnet run --file
 #:package OpenMcdf
+#:include ../GitHubActions.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
@@ -11,6 +13,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using ActionsCommon;
 using OpenMcdf;
 using static System.Environment;
 
@@ -311,7 +314,7 @@ internal static partial class Program
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or FormatException or OverflowException or UnauthorizedAccessException or ArgumentException)
         {
-            Console.WriteLine($"::error::{ex.Message}");
+            GitHubActions.Error(ex.Message);
             return 1;
         }
     }
@@ -328,10 +331,11 @@ internal static partial class Program
         if (string.Equals(Input("MSI_DRY_RUN"), "true", StringComparison.OrdinalIgnoreCase))
         {
             PrintTables(tables);
-            Console.WriteLine($"Dry run: checked {files.Count} files; {output} was not written.");
+            GitHubActions.Info($"Dry run: checked {files.Count} files; {output} was not written.");
             return;
         }
 
+        GitHubActions.Step($"Building MSI installer {output} ({files.Count} files)...");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         try
         {
@@ -344,7 +348,7 @@ internal static partial class Program
             throw;
         }
 
-        Console.WriteLine($"Built {output}: {files.Count} files.");
+        GitHubActions.Success($"Built {output}: {files.Count} files.");
     }
 
     /// <summary>Reads an action input from its environment variable.</summary>
@@ -496,7 +500,7 @@ internal static partial class Program
             if (info.LinkTarget is not null)
             {
                 // Following a link could pull in a file from outside the source, such as an absolute path on the build machine.
-                Console.WriteLine($"::warning::skipped symbolic link {name}; Windows Installer cannot hold links");
+                GitHubActions.Warning($"Skipped symbolic link {name}; Windows Installer cannot hold links.");
                 continue;
             }
 

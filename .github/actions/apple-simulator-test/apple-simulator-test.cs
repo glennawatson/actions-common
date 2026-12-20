@@ -1,6 +1,7 @@
 #!/usr/bin/env -S dotnet run --file
 #:property TargetFramework=net11.0
 #:property PublishAot=false
+#:include ../GitHubActions.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
@@ -9,6 +10,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using ActionsCommon;
 
 return await Program.RunAsync(args).ConfigureAwait(false);
 
@@ -49,13 +51,13 @@ internal static partial class Program
         if (args is not [var project, var framework, var configuration, var deviceName, var bootTimeout]
             || !int.TryParse(bootTimeout, NumberStyles.None, CultureInfo.InvariantCulture, out var bootSeconds))
         {
-            Console.WriteLine("::error::Expected the project, framework, configuration, device name and boot timeout arguments.");
+            GitHubActions.Error("Expected the project, framework, configuration, device name and boot timeout arguments.");
             return UsageError;
         }
 
         if (!OperatingSystem.IsMacOS())
         {
-            Console.WriteLine("::error::The Apple simulator test needs a macOS runner.");
+            GitHubActions.Error("The Apple simulator test needs a macOS runner.");
             return UsageError;
         }
 
@@ -63,7 +65,7 @@ internal static partial class Program
         var platformName = framework[(framework.IndexOf('-', StringComparison.Ordinal) + 1)..].TrimEnd("0123456789.".ToCharArray());
         if (!Platforms.TryGetValue(platformName, out var platform))
         {
-            Console.WriteLine($"::error::Expected an iOS or tvOS target framework or watchos. Received '{framework}'.");
+            GitHubActions.Error($"Expected an iOS or tvOS target framework or watchos. Received '{framework}'.");
             return UsageError;
         }
 
@@ -79,7 +81,7 @@ internal static partial class Program
             return SetupFailed;
         }
 
-        Console.WriteLine($"Using {simulator.Name} on {platform.Name} {simulator.Version} ({simulator.Udid}).");
+        GitHubActions.Info($"Using {simulator.Name} on {platform.Name} {simulator.Version} ({simulator.Udid}).");
 
         // A hosted runner is discarded after the job, so nothing is shut down or deleted afterwards.
         if (!await BootAsync(simulator.Udid, TimeSpan.FromSeconds(bootSeconds), simulator.State != BootedState, cancellation.Token).ConfigureAwait(false))
@@ -93,8 +95,7 @@ internal static partial class Program
             // watchOS has no .NET workload. Use the checkout's shared Xcode scheme.
             string[] arguments = ["test", "-scheme", project, "-configuration", configuration, "-destination", $"platform=watchOS Simulator,id={simulator.Udid}"];
             var start = new ProcessStartInfo("xcodebuild", arguments) { WorkingDirectory = workspace };
-            var status = await Process.RunAsync(start, cancellation.Token).ConfigureAwait(false);
-            return status.ExitCode;
+            return await GitHubActions.RunGroupAsync($"Run watchOS scheme {project} on {simulator.Name}", start, cancellationToken: cancellation.Token).ConfigureAwait(false);
         }
 
         return await TestAsync(Path.GetFullPath(project, workspace), framework, configuration, simulator.Udid, cancellation.Token).ConfigureAwait(false);
@@ -109,7 +110,7 @@ internal static partial class Program
     {
         if (await FindRuntimeAsync(platform, cancellationToken).ConfigureAwait(false) is not { } runtime)
         {
-            Console.WriteLine($"::error::No {platform.Name} simulator runtime matches the selected Xcode's SDK.");
+            GitHubActions.Error($"No {platform.Name} simulator runtime matches the selected Xcode's SDK.");
             return null;
         }
 
@@ -117,7 +118,7 @@ internal static partial class Program
             ?? await CreateSimulatorAsync(runtime, platform, deviceName, cancellationToken).ConfigureAwait(false);
         if (simulator is null)
         {
-            Console.WriteLine($"::error::No available {platform.Name} {runtime.Version} simulator matches '{(deviceName is "" ? platform.DevicePrefix : deviceName)}'.");
+            GitHubActions.Error($"No available {platform.Name} {runtime.Version} simulator matches '{(deviceName is "" ? platform.DevicePrefix : deviceName)}'.");
         }
 
         return simulator;
@@ -138,7 +139,10 @@ internal static partial class Program
             return installed;
         }
 
-        var downloaded = await RunStepAsync($"Download the {platform.Name} {sdk} simulator runtime", new("xcodebuild", ["-downloadPlatform", platform.Name]), cancellationToken).ConfigureAwait(false);
+        var downloaded = await GitHubActions.TryRunGroupAsync(
+            $"Download the {platform.Name} {sdk} simulator runtime",
+            new("xcodebuild", ["-downloadPlatform", platform.Name]),
+            cancellationToken).ConfigureAwait(false);
         return downloaded ? await ListRuntimeAsync(platform, sdk, cancellationToken).ConfigureAwait(false) : null;
     }
 
@@ -188,6 +192,7 @@ internal static partial class Program
             }
 
             var udid = (await ReadAsync(Simctl("create", type.Name, type.Identifier, runtime.Identifier), cancellationToken).ConfigureAwait(false)).Trim();
+            GitHubActions.Info($"Created simulator {type.Name} ({udid}) for {runtime.Identifier}.");
             return new(udid, type.Name, "Shutdown", runtime.Version);
         }
 
@@ -265,12 +270,12 @@ internal static partial class Program
         deadline.CancelAfter(timeout);
         try
         {
-            return (!boot || await RunStepAsync("Boot the simulator", Simctl("boot", udid), deadline.Token).ConfigureAwait(false))
-                && await RunStepAsync("Wait for the simulator to boot", Simctl("bootstatus", udid, "-b"), deadline.Token).ConfigureAwait(false);
+            return (!boot || await GitHubActions.TryRunGroupAsync("Boot the simulator", Simctl("boot", udid), deadline.Token).ConfigureAwait(false))
+                && await GitHubActions.TryRunGroupAsync("Wait for the simulator to boot", Simctl("bootstatus", udid, "-b"), deadline.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            Console.WriteLine($"::error::The simulator did not boot within {timeout}.");
+            GitHubActions.Error($"The simulator did not boot within {timeout}.");
             return false;
         }
     }
@@ -288,8 +293,7 @@ internal static partial class Program
         string[] arguments = ["test", "--project", project, "--framework", framework, "--configuration", configuration, "--device", udid];
         var start = new ProcessStartInfo("dotnet", arguments) { WorkingDirectory = Path.GetDirectoryName(project) ?? Directory.GetCurrentDirectory() };
         start.Environment[SimulatorVariable] = udid;
-        var status = await Process.RunAsync(start, cancellationToken).ConfigureAwait(false);
-        return status.ExitCode;
+        return await GitHubActions.RunGroupAsync($"Run tests on simulator {udid} ({framework})", start, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Runs a command and reads its output.</summary>
@@ -304,24 +308,6 @@ internal static partial class Program
         var output = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
         var status = await process.WaitForExitStatusAsync(cancellationToken).ConfigureAwait(false);
         return status.ExitCode == 0 ? output : throw new InvalidOperationException($"{start.FileName} failed with exit code {status.ExitCode}.");
-    }
-
-    /// <summary>Runs one command in a log group and reports a failure.</summary>
-    /// <param name="title">The log group title.</param>
-    /// <param name="start">The command to run.</param>
-    /// <param name="cancellationToken">Cancels the command.</param>
-    /// <returns>Whether the command exited with 0.</returns>
-    private static async Task<bool> RunStepAsync(string title, ProcessStartInfo start, CancellationToken cancellationToken)
-    {
-        Console.WriteLine($"::group::{title}");
-        var status = await Process.RunAsync(start, cancellationToken).ConfigureAwait(false);
-        Console.WriteLine("::endgroup::");
-        if (status.ExitCode != 0)
-        {
-            Console.WriteLine($"::error::{title} failed with exit code {status.ExitCode}.");
-        }
-
-        return status.ExitCode == 0;
     }
 
     /// <summary>An available simulator.</summary>

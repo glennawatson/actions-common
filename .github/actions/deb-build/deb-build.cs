@@ -1,3 +1,6 @@
+#!/usr/bin/env -S dotnet run --file
+#:include ../GitHubActions.cs
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
@@ -10,15 +13,26 @@ using System.IO.Enumeration;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Unicode;
+using ActionsCommon;
 using static System.Environment;
 
 Directory.SetCurrentDirectory(GetEnvironmentVariable("GITHUB_WORKSPACE") ?? Directory.GetCurrentDirectory());
 
+var sourceFolder = Path.GetFullPath(Program.Input("DEB_SOURCE"));
+
+if (!Directory.Exists(sourceFolder))
+{
+    GitHubActions.Error($"Source folder not found: {sourceFolder}");
+    return 1;
+}
+
 var output = Program.Input("DEB_OUTPUT");
+
+GitHubActions.Step($"Building DEB package {output} from {sourceFolder}...");
 
 var entries = Program.Build(output, TimeProvider.System);
 
-Console.WriteLine($"Built {output}: {entries} entries.");
+GitHubActions.Success($"Built {output}: {entries} entries.");
 
 return 0;
 

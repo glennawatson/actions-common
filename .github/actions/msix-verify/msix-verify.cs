@@ -1,12 +1,14 @@
 #!/usr/bin/env -S dotnet run --file
 #:property TargetFramework=net11.0
 #:property PublishAot=false
+#:include ../GitHubActions.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using ActionsCommon;
 
 return await Program.RunAsync(args).ConfigureAwait(false);
 
@@ -32,13 +34,13 @@ internal static partial class Program
     {
         if (args is not [var package, var identity, var executable, var smokeArguments])
         {
-            Console.WriteLine("::error::Expected the package, identity name, executable and smoke arguments.");
+            GitHubActions.Error("Expected the package, identity name, executable and smoke arguments.");
             return UsageError;
         }
 
         if (!OperatingSystem.IsWindows())
         {
-            Console.WriteLine("::error::MSIX verification runs on Windows only.");
+            GitHubActions.Error("MSIX verification runs on Windows only.");
             return UsageError;
         }
 
@@ -52,23 +54,31 @@ internal static partial class Program
         var workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") ?? Directory.GetCurrentDirectory();
         Directory.SetCurrentDirectory(workspace);
 
+        GitHubActions.Step($"Verifying MSIX package {package} ({identity})...");
+
         // Add-AppxPackage rejects a package whose signature is bad or does not chain to a trusted root.
         var install = WindowsPowerShell($"Add-AppxPackage -Path $env:{PackageVariable}");
         install.Environment[PackageVariable] = Path.GetFullPath(package);
-        if (!await RunStepAsync("Install the package", install, cancellation.Token).ConfigureAwait(false))
+        if (!await GitHubActions.TryRunGroupAsync("Install the package", install, cancellation.Token).ConfigureAwait(false))
         {
             return CheckFailed;
         }
 
         try
         {
-            return await VerifyAsync(identity, executable, smokeArguments, cancellation.Token).ConfigureAwait(false) ? 0 : CheckFailed;
+            if (!await VerifyAsync(identity, executable, smokeArguments, cancellation.Token).ConfigureAwait(false))
+            {
+                return CheckFailed;
+            }
+
+            GitHubActions.Success($"Verified MSIX package {identity}.");
+            return 0;
         }
         finally
         {
             var remove = WindowsPowerShell($"Remove-AppxPackage -Package (Get-AppxPackage -Name $env:{IdentityVariable}).PackageFullName");
             remove.Environment[IdentityVariable] = identity;
-            await RunStepAsync("Remove the package", remove, CancellationToken.None).ConfigureAwait(false);
+            _ = await GitHubActions.TryRunGroupAsync("Remove the package", remove, CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -88,21 +98,22 @@ internal static partial class Program
         var installLocation = location.StandardOutput.Trim();
         if (location.ExitStatus.ExitCode != 0 || installLocation is "")
         {
-            Console.WriteLine($"::error::No installed package has the identity name {identity}.");
+            await Console.Error.WriteAsync(location.StandardError.AsMemory(), cancellationToken).ConfigureAwait(false);
+            GitHubActions.Error($"No installed package has the identity name {identity}.");
             return false;
         }
 
         var app = Path.Combine(installLocation, executable);
         if (!File.Exists(app))
         {
-            Console.WriteLine($"::error::The installed package has no {executable}.");
+            GitHubActions.Error($"The installed package has no {executable}.");
             return false;
         }
 
-        Console.WriteLine($"Found {app}");
+        GitHubActions.Success($"Found {app}");
 
         // The arguments go to the app as one command line, as Start-Process -ArgumentList passed them.
-        return smokeArguments is "" || await RunStepAsync("Run the smoke check", new(app, smokeArguments), cancellationToken).ConfigureAwait(false);
+        return smokeArguments is "" || await GitHubActions.TryRunGroupAsync("Run the smoke check", new(app, smokeArguments), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Creates a Windows PowerShell command, which has the Appx module that pwsh only reaches through a compatibility session.</summary>
@@ -110,22 +121,4 @@ internal static partial class Program
     /// <returns>The start information.</returns>
     private static ProcessStartInfo WindowsPowerShell(string command) =>
         new("powershell", ["-NoProfile", "-NonInteractive", "-Command", $"$ErrorActionPreference = 'Stop'; {command}"]);
-
-    /// <summary>Runs one command in a log group and reports a failure.</summary>
-    /// <param name="title">The log group title.</param>
-    /// <param name="startInfo">The command to run.</param>
-    /// <param name="cancellationToken">Cancels the command.</param>
-    /// <returns>Whether the command exited with 0.</returns>
-    private static async Task<bool> RunStepAsync(string title, ProcessStartInfo startInfo, CancellationToken cancellationToken)
-    {
-        Console.WriteLine($"::group::{title}");
-        var status = await Process.RunAsync(startInfo, cancellationToken).ConfigureAwait(false);
-        Console.WriteLine("::endgroup::");
-        if (status.ExitCode != 0)
-        {
-            Console.WriteLine($"::error::{title} failed with exit code {status.ExitCode}.");
-        }
-
-        return status.ExitCode == 0;
-    }
 }
