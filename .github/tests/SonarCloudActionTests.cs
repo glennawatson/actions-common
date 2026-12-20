@@ -226,7 +226,10 @@ public sealed class SonarCloudActionTests
             return fullPath;
         }
 
-        /// <summary>Writes what the scanner records for one built project: where it is, and its files.</summary>
+        /// <summary>
+        /// Writes what the scanner records for one built project, in the folders its SonarQube.Integration.targets uses: where the
+        /// project is, under out, and its files, under conf.
+        /// </summary>
         /// <param name="projectFolder">The project's folder.</param>
         /// <param name="files">The project's files.</param>
         /// <param name="cancellationToken">Cancels the file writes.</param>
@@ -238,7 +241,9 @@ public sealed class SonarCloudActionTests
             _ = Directory.CreateDirectory(output);
             var info = new XDocument(new XElement(scanner + "ProjectInfo", new XElement(scanner + "FullPath", Path.Combine(projectFolder, "Sample.csproj"))));
             await File.WriteAllTextAsync(Path.Combine(output, "ProjectInfo.xml"), info.ToString(), cancellationToken).ConfigureAwait(false);
-            var list = Path.Combine(output, "FilesToAnalyze.txt");
+            var settings = Path.Combine(Root, "src", ".sonarqube", "conf", "0");
+            _ = Directory.CreateDirectory(settings);
+            var list = Path.Combine(settings, "FilesToAnalyze.txt");
             await File.WriteAllLinesAsync(list, files, cancellationToken).ConfigureAwait(false);
             return list;
         }

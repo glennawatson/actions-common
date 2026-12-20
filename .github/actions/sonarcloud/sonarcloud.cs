@@ -27,12 +27,12 @@ internal static partial class Program
     /// <summary>Test run output, such as TUnit's HTML report, which lands under the scanned folder before the analysis ends.</summary>
     private const string TestOutputExclusion = "**/TestResults/**";
 
-    /// <summary>JSON files in test folders that belong to no test project, such as a shared testconfig.json.</summary>
+    /// <summary>JSON files for tests that belong to no test project: those in test folders, and the test runner's shared settings.</summary>
     /// <remarks>
-    /// Sonar runs no JSON rules on files in these folders, and warns that sonar.tests should name them. The scanner for .NET
-    /// discards sonar.tests, so leaving the files out is the only way to say so.
+    /// Sonar runs no JSON rules on these files, and warns that sonar.tests should name them. The scanner for .NET discards
+    /// sonar.tests, so leaving the files out is the only way to say so.
     /// </remarks>
-    private const string TestFolderJsonExclusion = "**/test/**/*.json,**/tests/**/*.json,**/Test/**/*.json,**/Tests/**/*.json";
+    private const string TestJsonExclusion = "**/test/**/*.json,**/tests/**/*.json,**/Test/**/*.json,**/Tests/**/*.json,**/testconfig.json";
 
     /// <summary>The scanner variable that holds options for its Java process.</summary>
     private const string JavaOptionsVariable = "SONAR_SCANNER_JAVA_OPTS";
@@ -42,6 +42,9 @@ internal static partial class Program
 
     /// <summary>The folder the build writes its analysis into, under the folder begin ran in.</summary>
     private static readonly string AnalysisOutput = Path.Combine(".sonarqube", "out");
+
+    /// <summary>The folder the build writes each project's settings into, its list of files among them.</summary>
+    private static readonly string AnalysisSettings = Path.Combine(".sonarqube", "conf");
 
     /// <summary>The XML namespace of the scanner's ProjectInfo.xml files.</summary>
     private static readonly XNamespace ProjectInfoNamespace = "http://www.sonarsource.com/msbuild/integration/2015/1";
@@ -102,7 +105,7 @@ internal static partial class Program
                 "/d:sonar.vbnet.roslyn.ignoreIssues=true",
                 $"/d:sonar.cs.cobertura.reportsPaths={coverageGlob}",
                 .. IgnoreRuleSwitches(ignoreRules),
-                $"/d:sonar.exclusions={(exclusions is "" ? string.Empty : $"{exclusions},")}{TestOutputExclusion},{TestFolderJsonExclusion}",
+                $"/d:sonar.exclusions={(exclusions is "" ? string.Empty : $"{exclusions},")}{TestOutputExclusion},{TestJsonExclusion}",
                 .. Switch("/d:sonar.coverage.exclusions=", coverageExclusions),
                 .. Switch("/d:sonar.cpd.exclusions=", cpdExclusions),
                 .. Switch("/d:sonar.test.exclusions=", testExclusions),
@@ -183,13 +186,13 @@ internal static partial class Program
     /// </remarks>
     private static void RemoveUnreadableFiles()
     {
-        if (!Directory.Exists(AnalysisOutput))
+        if (!Directory.Exists(AnalysisSettings))
         {
             return;
         }
 
         var analyzedFolder = FindAnalyzedFolder();
-        foreach (var list in Directory.EnumerateFiles(AnalysisOutput, "FilesToAnalyze.txt", SearchOption.AllDirectories))
+        foreach (var list in Directory.EnumerateFiles(AnalysisSettings, "FilesToAnalyze.txt", SearchOption.AllDirectories))
         {
             var files = File.ReadAllLines(list);
             var kept = Array.FindAll(files, file => File.Exists(file) && (analyzedFolder is null || IsInside(analyzedFolder, file)) && IsText(file));
