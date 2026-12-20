@@ -141,9 +141,9 @@ internal static partial class Program
             return false;
         }
 
-        return await RevisionUsesPlatformAsync(files, Head, HasMacOsTarget, HasAppleName, cancellationToken, matchMacOsPaths: true).ConfigureAwait(false)
+        return await RevisionUsesPlatformAsync(files, Head, HasMacOsTarget, HasMacOsPackageName, cancellationToken, matchMacOsPaths: true).ConfigureAwait(false)
             || (files is not null && baseline is not null
-                && await RevisionUsesPlatformAsync(files, baseline, HasMacOsTarget, HasAppleName, cancellationToken, matchMacOsPaths: true).ConfigureAwait(false));
+                && await RevisionUsesPlatformAsync(files, baseline, HasMacOsTarget, HasMacOsPackageName, cancellationToken, matchMacOsPaths: true).ConfigureAwait(false));
     }
 
     /// <summary>Selects one host for scanners that publish a single result for the checkout.</summary>
@@ -153,7 +153,7 @@ internal static partial class Program
     {
         // Analysis runs on Windows or Ubuntu only. Windows builds every platform target framework.
         return await RevisionUsesPlatformAsync(null, Head, HasWindowsTarget, HasWindowsPackageName, cancellationToken).ConfigureAwait(false)
-            || await RevisionUsesPlatformAsync(null, Head, HasMacOsTarget, HasAppleName, cancellationToken).ConfigureAwait(false)
+            || await RevisionUsesPlatformAsync(null, Head, HasMacOsTarget, HasMacOsPackageName, cancellationToken).ConfigureAwait(false)
             ? "windows-latest"
             : "ubuntu-latest";
     }
@@ -243,7 +243,7 @@ internal static partial class Program
         try
         {
             using var projects = new ProjectSnapshots(revision, snapshots.FullName);
-            return await AnyPlatformProjectAsync(candidates, tree, projects, matchesTarget, matchesPackage, cancellationToken).ConfigureAwait(false);
+            return await AnyPlatformProjectAsync(candidates, tree, projects, matchesTarget, matchesPackage, matchMacOsPaths, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -257,6 +257,7 @@ internal static partial class Program
     /// <param name="snapshots">The MSBuild files read from Git.</param>
     /// <param name="matchesTarget">Tests a framework, platform or runtime declaration.</param>
     /// <param name="matchesPackage">Tests a package identifier.</param>
+    /// <param name="checkAppleName">Whether the project's own package ID can trigger an Apple build.</param>
     /// <param name="cancellationToken">Cancels reads from Git.</param>
     /// <returns>Whether an affected project declares the requested platform.</returns>
     private static async Task<bool> AnyPlatformProjectAsync(
@@ -265,6 +266,7 @@ internal static partial class Program
         ProjectSnapshots snapshots,
         Func<string, bool> matchesTarget,
         Func<string, bool> matchesPackage,
+        bool checkAppleName,
         CancellationToken cancellationToken)
     {
         HashSet<string> tracked = new(tree, StringComparer.Ordinal);
@@ -272,7 +274,7 @@ internal static partial class Program
         {
             var project = await snapshots.ReadAsync(path, cancellationToken).ConfigureAwait(false);
             var imports = await ReadBuildFilesAsync(path, tracked, snapshots, cancellationToken).ConfigureAwait(false);
-            if (project is null || imports is null || ProjectUsesPlatform(project, imports, matchesTarget, matchesPackage))
+            if (project is null || imports is null || ProjectUsesPlatform(project, imports, matchesTarget, matchesPackage, checkAppleName))
             {
                 return true;
             }
@@ -425,12 +427,14 @@ internal static partial class Program
     /// <param name="imports">The inherited build files.</param>
     /// <param name="matchesTarget">Tests a framework, platform or runtime declaration.</param>
     /// <param name="matchesPackage">Tests a package identifier.</param>
+    /// <param name="checkAppleName">Whether the project's own package ID can trigger an Apple build.</param>
     /// <returns>Whether the project uses the requested platform.</returns>
     private static bool ProjectUsesPlatform(
         ProjectRootElement project,
         List<ProjectRootElement> imports,
         Func<string, bool> matchesTarget,
-        Func<string, bool> matchesPackage)
+        Func<string, bool> matchesPackage,
+        bool checkAppleName)
     {
         Dictionary<string, List<string>> properties = [with(StringComparer.OrdinalIgnoreCase)];
         HashSet<string> overridden = [with(StringComparer.OrdinalIgnoreCase)];
@@ -448,7 +452,7 @@ internal static partial class Program
             ReadProperties(import, properties);
         }
 
-        if (ReferencesPlatform(project, properties, null, matchesTarget, matchesPackage))
+        if (HasApplePackageId(properties, checkAppleName) || ReferencesPlatform(project, properties, null, matchesTarget, matchesPackage))
         {
             return true;
         }
@@ -492,8 +496,8 @@ internal static partial class Program
     {
         foreach (var property in file.Properties)
         {
-            if (overridden?.Contains(property.Name) != true
-                && MatchesPlatformProperty(property, properties, matchesTarget, matchesPackage))
+            if (IsTargetProperty(property.Name) && overridden?.Contains(property.Name) != true
+                && ReferencesMatchingValue(property.Value, properties, matchesTarget))
             {
                 return true;
             }
@@ -511,20 +515,12 @@ internal static partial class Program
         return false;
     }
 
-    /// <summary>Checks the project's own package identity as well as its target declarations.</summary>
-    /// <param name="property">The declaration to check.</param>
-    /// <param name="properties">The values available to the declaration.</param>
-    /// <param name="matchesTarget">Tests a framework, platform or runtime declaration.</param>
-    /// <param name="matchesPackage">Tests a package identifier.</param>
-    /// <returns>Whether the property identifies the requested platform.</returns>
-    private static bool MatchesPlatformProperty(
-        ProjectPropertyElement property,
-        Dictionary<string, List<string>> properties,
-        Func<string, bool> matchesTarget,
-        Func<string, bool> matchesPackage) =>
-        property.Name.Equals("PackageId", StringComparison.OrdinalIgnoreCase)
-            ? ReferencesMatchingValue(property.Value, properties, matchesPackage)
-            : IsTargetProperty(property.Name) && ReferencesMatchingValue(property.Value, properties, matchesTarget);
+    /// <summary>Checks the package produced by the project, independently of its dependencies.</summary>
+    /// <param name="properties">The project's MSBuild properties.</param>
+    /// <param name="checkAppleName">Whether the build checks Apple project names.</param>
+    /// <returns>Whether the package ID identifies an Apple platform.</returns>
+    private static bool HasApplePackageId(Dictionary<string, List<string>> properties, bool checkAppleName) =>
+        checkAppleName && properties.ContainsKey("PackageId") && ReferencesMatchingValue("$(PackageId)", properties, HasAppleName);
 
     /// <summary>Follows property references reachable from a target or package declaration.</summary>
     /// <param name="initial">The value declared by MSBuild.</param>
@@ -644,6 +640,13 @@ internal static partial class Program
             static name => IsMacPlatform(name)
                 || name.Equals("Apple", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("Mac", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Checks whether a referenced NuGet package identifies a Mac platform.</summary>
+    /// <param name="value">The package reference or an aliased package name.</param>
+    /// <returns>Whether the package name targets a Mac platform.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool HasMacOsPackageName(string value) =>
+        Array.Exists(value.Split(['.', '-', '_', ';'], StringSplitOptions.RemoveEmptyEntries), IsMacPlatform);
 
     /// <summary>Checks for Windows-specific framework or platform declarations.</summary>
     /// <param name="value">The declared target list.</param>
