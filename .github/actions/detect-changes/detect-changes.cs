@@ -141,9 +141,9 @@ internal static partial class Program
             return false;
         }
 
-        return await RevisionUsesPlatformAsync(files, Head, HasMacOsTarget, HasMacOsPackageName, cancellationToken, matchMacOsPaths: true).ConfigureAwait(false)
+        return await RevisionUsesPlatformAsync(files, Head, HasMacOsTarget, HasAppleName, cancellationToken, matchMacOsPaths: true).ConfigureAwait(false)
             || (files is not null && baseline is not null
-                && await RevisionUsesPlatformAsync(files, baseline, HasMacOsTarget, HasMacOsPackageName, cancellationToken, matchMacOsPaths: true).ConfigureAwait(false));
+                && await RevisionUsesPlatformAsync(files, baseline, HasMacOsTarget, HasAppleName, cancellationToken, matchMacOsPaths: true).ConfigureAwait(false));
     }
 
     /// <summary>Selects one host for scanners that publish a single result for the checkout.</summary>
@@ -153,7 +153,7 @@ internal static partial class Program
     {
         // Analysis runs on Windows or Ubuntu only. Windows builds every platform target framework.
         return await RevisionUsesPlatformAsync(null, Head, HasWindowsTarget, HasWindowsPackageName, cancellationToken).ConfigureAwait(false)
-            || await RevisionUsesPlatformAsync(null, Head, HasMacOsTarget, HasMacOsPackageName, cancellationToken).ConfigureAwait(false)
+            || await RevisionUsesPlatformAsync(null, Head, HasMacOsTarget, HasAppleName, cancellationToken).ConfigureAwait(false)
             ? "windows-latest"
             : "ubuntu-latest";
     }
@@ -173,19 +173,28 @@ internal static partial class Program
         return matcher.Match(files).Files;
     }
 
-    /// <summary>Recognizes Mac-specific project names and native build inputs.</summary>
-    /// <param name="paths">The paths to match.</param>
-    /// <returns>Whether a path names a Mac-specific project or native input.</returns>
-    private static bool HasMacOsPaths(IEnumerable<string> paths)
+    /// <summary>Checks each affected project's own name before reading any MSBuild declarations.</summary>
+    /// <param name="projects">The project files that own the changed sources.</param>
+    /// <returns>Whether a project name identifies an Apple platform.</returns>
+    private static bool HasAppleProject(HashSet<string> projects)
     {
-        foreach (var path in paths)
+        foreach (var project in projects)
         {
-            if (IsProjectFile(path) && HasMacOsPackageName(Path.GetFileNameWithoutExtension(path)))
+            var projectName = Path.GetFileNameWithoutExtension(project);
+            if (HasAppleName(projectName))
             {
                 return true;
             }
         }
 
+        return false;
+    }
+
+    /// <summary>Recognizes Mac-specific paths and native build inputs.</summary>
+    /// <param name="paths">The paths to match.</param>
+    /// <returns>Whether a path names a Mac-specific project or native input.</returns>
+    private static bool HasMacOsPaths(IEnumerable<string> paths)
+    {
         Matcher matcher = new(StringComparison.OrdinalIgnoreCase);
         matcher.AddIncludePatterns(["**/*.entitlements", "**/*.xcodeproj/**", "**/*.xcworkspace/**"]);
         matcher.AddExcludePatterns(["**/*.md", "**/*.markdown", "**/*.rst", "**/*.txt"]);
@@ -220,7 +229,7 @@ internal static partial class Program
         }
 
         var candidates = CandidateProjects(tree, files);
-        if (matchMacOsPaths && (HasMacOsPaths(files ?? tree) || HasMacOsPaths(candidates)))
+        if (matchMacOsPaths && (HasAppleProject(candidates) || HasMacOsPaths(files ?? tree) || HasMacOsPaths(candidates)))
         {
             return true;
         }
@@ -492,7 +501,7 @@ internal static partial class Program
 
         foreach (var item in file.Items)
         {
-            if (item.ItemType is "PackageReference" or "GlobalPackageReference" or "ProjectReference"
+            if (item.ItemType is "PackageReference" or "GlobalPackageReference"
                 && ReferencesMatchingValue(item.Include, properties, matchesPackage))
             {
                 return true;
@@ -626,12 +635,12 @@ internal static partial class Program
         || name.Equals(WatchOs, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Matches Apple name segments even when a project targets plain .NET.</summary>
-    /// <param name="value">A package identifier, project path or alias.</param>
+    /// <param name="value">A project name, package identifier or alias.</param>
     /// <returns>Whether the name identifies an Apple platform.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool HasMacOsPackageName(string value) =>
+    private static bool HasAppleName(string value) =>
         Array.Exists(
-            value.Split(['.', '-', '_', ';', '/', '\\'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            value.Split(['.', '-', '_', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             static name => IsMacPlatform(name)
                 || name.Equals("Apple", StringComparison.OrdinalIgnoreCase)
                 || name.Equals("Mac", StringComparison.OrdinalIgnoreCase));
