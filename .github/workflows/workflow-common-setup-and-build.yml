@@ -40,6 +40,16 @@ on:
         default: true
         description: 'Run tests + collect coverage on each OS'
 
+      androidTestProject:
+        type: string
+        default: ''
+        description: 'Android instrumentation project relative to the checkout. Empty disables emulator tests.'
+
+      androidTestFramework:
+        type: string
+        default: 'net11.0-android'
+        description: 'Android framework used only for the instrumentation app.'
+
       # Keep these defaults together until macos-latest provides Xcode 27.3.
       macosRunner:
         type: string
@@ -190,6 +200,7 @@ jobs:
     outputs:
       code: ${{ steps.changes.outputs.code }}
       macos: ${{ steps.changes.outputs.macos }}
+      android: ${{ steps.changes.outputs.android }}
       # Job conditions cannot read secrets. Pass only whether they are present.
       snyk-configured: ${{ secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '' }}
       sonar-configured: ${{ secrets.SONAR_TOKEN != '' }}
@@ -205,7 +216,41 @@ jobs:
         uses: $/.github/actions/detect-changes
         with:
           checkout: 'false'
+          detect-android: ${{ inputs.performTests && inputs.androidTestProject != '' }}
           detect-analysis-runner: ${{ inputs.analysisRunner == '' && (secrets.SONAR_TOKEN != '' || (secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '')) }}
+
+  android-tests:
+    name: Android device tests
+    needs: changes
+    if: inputs.performTests && inputs.androidTestProject != '' && needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup .NET
+        uses: $/.github/actions/dotnet-environment
+        with:
+          stamp-version: 'false'
+      - name: Install Android workload
+        run: dotnet workload install android --skip-manifest-update
+      - name: Install Android build dependencies
+        env:
+          TEST_PROJECT: ${{ inputs.androidTestProject }}
+          AndroidDeviceTarget: ${{ inputs.androidTestFramework }}
+        run: dotnet build "$TEST_PROJECT" -f "$AndroidDeviceTarget" -t:InstallAndroidDependencies -p:AcceptAndroidSdkLicenses=True -v q --nologo
+      - name: Run tests on an Android emulator
+        uses: $/.github/actions/android-emulator-test
+        env:
+          AndroidDeviceTarget: ${{ inputs.androidTestFramework }}
+        with:
+          project: ${{ inputs.androidTestProject }}
+          framework: ${{ inputs.androidTestFramework }}
 
   snyk:
     name: Snyk
