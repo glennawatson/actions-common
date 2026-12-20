@@ -93,7 +93,7 @@ With tests enabled, an Android project name, package ID, target framework or run
 | [`compute-version-and-tag`](.github/actions/compute-version-and-tag) | Bumps the latest release tag and pushes the new tag. |
 | [`release-inputs-validate`](.github/actions/release-inputs-validate) | Rejects release inputs that cannot be combined. |
 | [`release-tag-resolve`](.github/actions/release-tag-resolve) | Resolves the built commit and the release tag. |
-| [`simplysign`](.github/actions/simplysign) | Signs files with a Certum cloud certificate. |
+| [`simplysign`](.github/actions/simplysign) | Signs files with a Certum cloud certificate using the latest stable SafeSign. |
 | [`github-release-create`](.github/actions/github-release-create) | Creates a GitHub release and attaches the signed files. |
 
 ### Installers and packages

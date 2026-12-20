@@ -44,13 +44,9 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install SafeSign
-      if: env.SAFESIGN_INSTALLED == ''
+    - name: Install the latest stable SafeSign
       shell: bash
-      run: |
-        dotnet tool install --global SafeSign
-        echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
-        echo "SAFESIGN_INSTALLED=1" >> "$GITHUB_ENV"
+      run: dotnet tool update --tool-path "$RUNNER_TEMP/dotnet-tools" SafeSign
 
     - name: Sign files with SafeSign
       shell: bash
