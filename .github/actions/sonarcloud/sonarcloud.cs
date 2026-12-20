@@ -5,6 +5,7 @@
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
+using System.Runtime.CompilerServices;
 using System.Text.Unicode;
 using System.Xml.Linq;
 using ActionsCommon;
@@ -95,9 +96,9 @@ internal static partial class Program
         ImportTargetsIntoBuilds();
         return GitHubActions.RunGroup(
             $"SonarScanner begin ({projectKey})",
-            "dotnet",
+            ScannerPath(),
             MergeProperties([
-                "sonarscanner", "begin",
+                "begin",
                 $"/k:{projectKey}",
                 .. Switch("/o:", organization),
                 $"/d:sonar.host.url={hostUrl}",
@@ -118,6 +119,12 @@ internal static partial class Program
             ]));
     }
 
+    /// <summary>Finds the scanner installed for this job.</summary>
+    /// <returns>The full path of the scanner executable.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static string ScannerPath() =>
+        Path.Combine(GetEnvironmentVariable("RUNNER_TEMP") ?? Path.GetTempPath(), "dotnet-tools", OperatingSystem.IsWindows() ? "dotnet-sonarscanner.exe" : "dotnet-sonarscanner");
+
     /// <summary>Finishes the analysis and uploads it to SonarCloud.</summary>
     /// <param name="workingDirectory">The folder begin ran in, relative to GITHUB_WORKSPACE.</param>
     /// <returns>The scanner's exit code.</returns>
@@ -134,7 +141,7 @@ internal static partial class Program
         var standIns = CreateFileBasedAppProjectStandIns();
         try
         {
-            return GitHubActions.RunGroup("SonarScanner end", "dotnet", ["sonarscanner", "end", $"/d:sonar.token={GetEnvironmentVariable(TokenVariable)}"]);
+            return GitHubActions.RunGroup("SonarScanner end", ScannerPath(), ["end", $"/d:sonar.token={GetEnvironmentVariable(TokenVariable)}"]);
         }
         finally
         {

@@ -69,12 +69,10 @@ runs:
         distribution: temurin
         java-version: '25'
 
-    - name: Install (or update) dotnet-sonarscanner global tool
+    - name: Install SonarScanner for this job
       if: inputs.mode == 'begin'
       shell: bash
-      run: |
-        echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
-        dotnet tool update --global dotnet-sonarscanner
+      run: dotnet tool update --tool-path "$RUNNER_TEMP/dotnet-tools" dotnet-sonarscanner
 
     - name: SonarScanner begin
       if: inputs.mode == 'begin'

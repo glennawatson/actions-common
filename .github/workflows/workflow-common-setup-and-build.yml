@@ -4,7 +4,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: common-build-${{ github.workflow }}-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  group: common-build-${{ github.workflow }}-${{ inputs.srcFolder }}-${{ inputs.solutionFile }}-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') }}
 
 on:

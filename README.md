@@ -65,6 +65,7 @@ With tests enabled, an Android project name, package ID, target framework or run
 
 | Action | What it does |
 | --- | --- |
+| [`ci-result`](.github/actions/ci-result) | Checks the results of the jobs in `needs` for pull requests and the merge queue. Set `fail-on-skipped` to `true` when every job must run. |
 | [`dotnet-environment`](.github/actions/dotnet-environment) | Sets up the .NET SDK, workloads and the version. |
 | [`dotnet-build`](.github/actions/dotnet-build) | Restores, builds and optionally packs. |
 | [`dotnet-build-file-based-apps`](.github/actions/dotnet-build-file-based-apps) | Builds every C# file-based app that matches a set of globs. |
