@@ -1,5 +1,5 @@
 name: Detect Changes
-description: Report changes to workflows, code and projects that use Apple targets.
+description: Report changes to workflows, code and projects that use Apple or Android targets.
 
 inputs:
   checkout:
@@ -8,6 +8,9 @@ inputs:
   detect-macos:
     description: Check whether the changes need a macOS runner.
     default: 'true'
+  detect-android:
+    description: Check whether the changed projects need Android device tests.
+    default: 'false'
   detect-analysis-runner:
     description: Choose a runner for analysis of the entire checkout, not only the changed projects.
     default: 'false'
@@ -22,6 +25,9 @@ outputs:
   macos:
     description: "'true' when affected projects use Apple targets or packages."
     value: ${{ steps.detect.outputs.macos }}
+  android:
+    description: "'true' when an affected project has an Android name, package ID or target."
+    value: ${{ steps.detect.outputs.android }}
   analysis-runner:
     description: The runner suited to the platforms declared in the checkout.
     value: ${{ steps.detect.outputs.analysis-runner }}
@@ -47,6 +53,7 @@ runs:
         EVENT_NAME: ${{ github.event_name }}
         BEFORE: ${{ github.event.before }}
         DETECT_MACOS: ${{ inputs.detect-macos }}
+        DETECT_ANDROID: ${{ inputs.detect-android }}
         DETECT_ANALYSIS_RUNNER: ${{ inputs.detect-analysis-runner }}
       working-directory: ${{ runner.temp }}
       run: dotnet run --file "$GITHUB_ACTION_PATH/detect-changes.cs" -- "$EVENT_NAME" "$BEFORE" "$DETECT_MACOS" "$DETECT_ANALYSIS_RUNNER"

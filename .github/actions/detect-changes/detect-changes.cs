@@ -95,15 +95,17 @@ internal static partial class Program
             workflows = Array.Exists(files, IsWorkflow);
         }
 
-        var macOs = detectMacOs && await AffectsMacOsAsync(files, baseline, cancellationToken).ConfigureAwait(false);
+        var macOs = detectMacOs && await AffectsPlatformAsync(files, baseline, new(HasMacOsTarget, HasMacOsPackageName, HasAppleName, HasMacOsPaths), cancellationToken).ConfigureAwait(false);
+        var android = string.Equals(GetEnvironmentVariable("DETECT_ANDROID"), "true", StringComparison.OrdinalIgnoreCase)
+            && await AffectsPlatformAsync(files, baseline, new(HasAndroidTarget, static _ => false, HasAndroidName, null), cancellationToken).ConfigureAwait(false);
         var analysisRunner = detectAnalysisRunner && code
             ? await DetectAnalysisRunnerAsync(cancellationToken).ConfigureAwait(false)
             : string.Empty;
 
-        Console.WriteLine($"Changed files: {files?.Length ?? 0}. Code: {code}. Workflows: {workflows}. macOS: {macOs}. Analysis runner: {analysisRunner}.");
+        Console.WriteLine($"Changed files: {files?.Length ?? 0}. Code: {code}. Workflows: {workflows}. macOS: {macOs}. Android: {android}. Analysis runner: {analysisRunner}.");
         await File.AppendAllLinesAsync(
             GetEnvironmentVariable("GITHUB_OUTPUT")!,
-            [$"code={Format(code)}", $"workflows={Format(workflows)}", $"macos={Format(macOs)}", $"analysis-runner={analysisRunner}"],
+            [$"code={Format(code)}", $"workflows={Format(workflows)}", $"macos={Format(macOs)}", $"android={Format(android)}", $"analysis-runner={analysisRunner}"],
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -132,18 +134,19 @@ internal static partial class Program
     /// <summary>Checks the changed paths and their containing projects in both revisions.</summary>
     /// <param name="files">The changed paths.</param>
     /// <param name="baseline">The previous revision.</param>
+    /// <param name="rules">The target platform declarations to recognise.</param>
     /// <param name="cancellationToken">Cancels Git commands and XML reads.</param>
-    /// <returns>Whether macOS may be affected.</returns>
-    private static async Task<bool> AffectsMacOsAsync(string[]? files, string? baseline, CancellationToken cancellationToken)
+    /// <returns>Whether the target platform may be affected.</returns>
+    private static async Task<bool> AffectsPlatformAsync(string[]? files, string? baseline, PlatformRules rules, CancellationToken cancellationToken)
     {
         if (files is [])
         {
             return false;
         }
 
-        return await RevisionUsesPlatformAsync(files, Head, HasMacOsTarget, HasMacOsPackageName, cancellationToken, matchMacOsPaths: true).ConfigureAwait(false)
+        return await RevisionUsesPlatformAsync(files, Head, rules, cancellationToken).ConfigureAwait(false)
             || (files is not null && baseline is not null
-                && await RevisionUsesPlatformAsync(files, baseline, HasMacOsTarget, HasMacOsPackageName, cancellationToken, matchMacOsPaths: true).ConfigureAwait(false));
+                && await RevisionUsesPlatformAsync(files, baseline, rules, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>Selects one host for scanners that publish a single result for the checkout.</summary>
@@ -152,8 +155,8 @@ internal static partial class Program
     private static async Task<string> DetectAnalysisRunnerAsync(CancellationToken cancellationToken)
     {
         // Analysis runs on Windows or Ubuntu only. Windows builds every platform target framework.
-        return await RevisionUsesPlatformAsync(null, Head, HasWindowsTarget, HasWindowsPackageName, cancellationToken).ConfigureAwait(false)
-            || await RevisionUsesPlatformAsync(null, Head, HasMacOsTarget, HasMacOsPackageName, cancellationToken).ConfigureAwait(false)
+        return await RevisionUsesPlatformAsync(null, Head, new(HasWindowsTarget, HasWindowsPackageName, null, null), cancellationToken).ConfigureAwait(false)
+            || await RevisionUsesPlatformAsync(null, Head, new(HasMacOsTarget, HasMacOsPackageName, null, null), cancellationToken).ConfigureAwait(false)
             ? "windows-latest"
             : "ubuntu-latest";
     }
@@ -175,13 +178,14 @@ internal static partial class Program
 
     /// <summary>Checks each affected project's own name before reading any MSBuild declarations.</summary>
     /// <param name="projects">The project files that own the changed sources.</param>
-    /// <returns>Whether a project name identifies an Apple platform.</returns>
-    private static bool HasAppleProject(HashSet<string> projects)
+    /// <param name="matchesName">Tests the project's own name.</param>
+    /// <returns>Whether a project name identifies the requested platform.</returns>
+    private static bool HasPlatformProject(HashSet<string> projects, Func<string, bool> matchesName)
     {
         foreach (var project in projects)
         {
             var projectName = Path.GetFileNameWithoutExtension(project);
-            if (HasAppleName(projectName))
+            if (matchesName(projectName))
             {
                 return true;
             }
@@ -209,18 +213,14 @@ internal static partial class Program
     /// <summary>Reads the MSBuild files that contain or configure the changed paths in one revision.</summary>
     /// <param name="files">The changed paths.</param>
     /// <param name="revision">The revision containing the build files.</param>
-    /// <param name="matchesTarget">Tests a framework, platform or runtime declaration.</param>
-    /// <param name="matchesPackage">Tests a package identifier.</param>
+    /// <param name="rules">The platform declarations to recognise.</param>
     /// <param name="cancellationToken">Cancels Git commands and XML reads.</param>
-    /// <param name="matchMacOsPaths">Whether native inputs and project names also trigger macOS builds.</param>
     /// <returns>Whether the files may affect the requested platform.</returns>
     private static async Task<bool> RevisionUsesPlatformAsync(
         string[]? files,
         string revision,
-        Func<string, bool> matchesTarget,
-        Func<string, bool> matchesPackage,
-        CancellationToken cancellationToken,
-        bool matchMacOsPaths = false)
+        PlatformRules rules,
+        CancellationToken cancellationToken)
     {
         var tree = await GitPathsAsync(["ls-tree", "-r", "--name-only", "-z", revision], cancellationToken).ConfigureAwait(false);
         if (tree is null)
@@ -229,7 +229,8 @@ internal static partial class Program
         }
 
         var candidates = CandidateProjects(tree, files);
-        if (matchMacOsPaths && (HasAppleProject(candidates) || HasMacOsPaths(files ?? tree) || HasMacOsPaths(candidates)))
+        if ((rules.Name is { } name && HasPlatformProject(candidates, name))
+            || (rules.Paths is { } paths && (paths(files ?? tree) || paths(candidates))))
         {
             return true;
         }
@@ -243,7 +244,7 @@ internal static partial class Program
         try
         {
             using var projects = new ProjectSnapshots(revision, snapshots.FullName);
-            return await AnyPlatformProjectAsync(candidates, tree, projects, matchesTarget, matchesPackage, matchMacOsPaths, cancellationToken).ConfigureAwait(false);
+            return await AnyPlatformProjectAsync(candidates, tree, projects, rules, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -255,18 +256,14 @@ internal static partial class Program
     /// <param name="candidates">The changed projects.</param>
     /// <param name="tree">The paths in the revision.</param>
     /// <param name="snapshots">The MSBuild files read from Git.</param>
-    /// <param name="matchesTarget">Tests a framework, platform or runtime declaration.</param>
-    /// <param name="matchesPackage">Tests a package identifier.</param>
-    /// <param name="checkAppleName">Whether the project's own package ID can trigger an Apple build.</param>
+    /// <param name="rules">The platform declarations to recognise.</param>
     /// <param name="cancellationToken">Cancels reads from Git.</param>
     /// <returns>Whether an affected project declares the requested platform.</returns>
     private static async Task<bool> AnyPlatformProjectAsync(
         HashSet<string> candidates,
         string[] tree,
         ProjectSnapshots snapshots,
-        Func<string, bool> matchesTarget,
-        Func<string, bool> matchesPackage,
-        bool checkAppleName,
+        PlatformRules rules,
         CancellationToken cancellationToken)
     {
         HashSet<string> tracked = new(tree, StringComparer.Ordinal);
@@ -274,7 +271,7 @@ internal static partial class Program
         {
             var project = await snapshots.ReadAsync(path, cancellationToken).ConfigureAwait(false);
             var imports = await ReadBuildFilesAsync(path, tracked, snapshots, cancellationToken).ConfigureAwait(false);
-            if (project is null || imports is null || ProjectUsesPlatform(project, imports, matchesTarget, matchesPackage, checkAppleName))
+            if (project is null || imports is null || ProjectUsesPlatform(project, imports, rules))
             {
                 return true;
             }
@@ -425,16 +422,12 @@ internal static partial class Program
     /// <summary>Checks the project's platform and package declarations and the properties they reference.</summary>
     /// <param name="project">The project file.</param>
     /// <param name="imports">The inherited build files.</param>
-    /// <param name="matchesTarget">Tests a framework, platform or runtime declaration.</param>
-    /// <param name="matchesPackage">Tests a package identifier.</param>
-    /// <param name="checkAppleName">Whether the project's own package ID can trigger an Apple build.</param>
+    /// <param name="rules">The platform declarations to recognise.</param>
     /// <returns>Whether the project uses the requested platform.</returns>
     private static bool ProjectUsesPlatform(
         ProjectRootElement project,
         List<ProjectRootElement> imports,
-        Func<string, bool> matchesTarget,
-        Func<string, bool> matchesPackage,
-        bool checkAppleName)
+        PlatformRules rules)
     {
         Dictionary<string, List<string>> properties = [with(StringComparer.OrdinalIgnoreCase)];
         HashSet<string> overridden = [with(StringComparer.OrdinalIgnoreCase)];
@@ -452,14 +445,14 @@ internal static partial class Program
             ReadProperties(import, properties);
         }
 
-        if (HasApplePackageId(properties, checkAppleName) || ReferencesPlatform(project, properties, null, matchesTarget, matchesPackage))
+        if (HasPlatformPackageId(properties, rules.Name) || ReferencesPlatform(project, properties, null, rules.Target, rules.Dependency))
         {
             return true;
         }
 
         foreach (var import in imports)
         {
-            if (ReferencesPlatform(import, properties, overridden, matchesTarget, matchesPackage))
+            if (ReferencesPlatform(import, properties, overridden, rules.Target, rules.Dependency))
             {
                 return true;
             }
@@ -517,10 +510,10 @@ internal static partial class Program
 
     /// <summary>Checks the package produced by the project, independently of its dependencies.</summary>
     /// <param name="properties">The project's MSBuild properties.</param>
-    /// <param name="checkAppleName">Whether the build checks Apple project names.</param>
-    /// <returns>Whether the package ID identifies an Apple platform.</returns>
-    private static bool HasApplePackageId(Dictionary<string, List<string>> properties, bool checkAppleName) =>
-        checkAppleName && properties.ContainsKey("PackageId") && ReferencesMatchingValue("$(PackageId)", properties, HasAppleName);
+    /// <param name="matchesName">Tests the project's own name when enabled.</param>
+    /// <returns>Whether the package ID identifies the requested platform.</returns>
+    private static bool HasPlatformPackageId(Dictionary<string, List<string>> properties, Func<string, bool>? matchesName) =>
+        matchesName is not null && properties.ContainsKey("PackageId") && ReferencesMatchingValue("$(PackageId)", properties, matchesName);
 
     /// <summary>Follows property references reachable from a target or package declaration.</summary>
     /// <param name="initial">The value declared by MSBuild.</param>
@@ -648,6 +641,24 @@ internal static partial class Program
     private static bool HasMacOsPackageName(string value) =>
         Array.Exists(value.Split(['.', '-', '_', ';'], StringSplitOptions.RemoveEmptyEntries), IsMacPlatform);
 
+    /// <summary>Matches Android as a whole project or package name segment.</summary>
+    /// <param name="value">Project name or package ID.</param>
+    /// <returns>Whether the name identifies Android.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool HasAndroidName(string value) =>
+        Array.Exists(value.Split(['.', '-', '_'], StringSplitOptions.TrimEntries), static part => part.Equals("android", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Checks Android target frameworks, platform identifiers and runtimes.</summary>
+    /// <param name="value">The declared target list.</param>
+    /// <returns>Whether the list includes Android.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool HasAndroidTarget(string value) =>
+        Array.Exists(
+            value.Split(';', StringSplitOptions.TrimEntries),
+            static target => target.Equals("android", StringComparison.OrdinalIgnoreCase)
+                || target.StartsWith("android-", StringComparison.OrdinalIgnoreCase)
+                || (target.StartsWith("net", StringComparison.OrdinalIgnoreCase) && target.Contains("-android", StringComparison.OrdinalIgnoreCase)));
+
     /// <summary>Checks for Windows-specific framework or platform declarations.</summary>
     /// <param name="value">The declared target list.</param>
     /// <returns>Whether the list includes a Windows target.</returns>
@@ -752,4 +763,15 @@ internal static partial class Program
             }
         }
     }
+
+    /// <summary>Keeps project identity independent of dependency names and native input paths.</summary>
+    /// <param name="Target">Matches a framework, runtime or platform identifier.</param>
+    /// <param name="Dependency">Matches a NuGet dependency.</param>
+    /// <param name="Name">Matches the owning project name and package ID when enabled.</param>
+    /// <param name="Paths">Matches native inputs when enabled.</param>
+    private sealed record PlatformRules(
+        Func<string, bool> Target,
+        Func<string, bool> Dependency,
+        Func<string, bool>? Name,
+        Func<IEnumerable<string>, bool>? Paths);
 }

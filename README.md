@@ -42,6 +42,12 @@ Pin a full commit SHA. Renovate updates the pin. Each input has a `description` 
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
 | [`workflow-common-create-release.yml`](.github/workflows/workflow-common-create-release.yml) | Creates a GitHub release. |
 
+## Android device tests
+
+Set `androidTestProject` in the shared setup and build workflow to the path of an instrumentation project from the checkout root. Set `androidTestFramework` to override `net11.0-android`. The emulator job exposes that framework as the MSBuild property `AndroidDeviceTarget` so projects can keep plain .NET targets for desktop builds.
+
+With tests enabled, an Android project name, package ID, target framework or runtime in an affected project selects a Linux emulator job. Android dependencies alone do not select it. Leaving the project path empty disables the job.
+
 ## Analysis
 
 - SonarCloud and Snyk run on `analysisRunner`, default `windows-latest`. They never run on macOS.
@@ -61,7 +67,7 @@ Pin a full commit SHA. Renovate updates the pin. Each input has a `description` 
 | [`dotnet-test`](.github/actions/dotnet-test) | Runs tests on Microsoft.Testing.Platform with coverage. |
 | [`android-emulator-test`](.github/actions/android-emulator-test) | Runs a test project on an Android emulator. Linux x64 only. |
 | [`apple-simulator-test`](.github/actions/apple-simulator-test) | Runs a test project on an iOS or tvOS simulator. macOS only. |
-| [`detect-changes`](.github/actions/detect-changes) | Reports code, workflow and macOS changes, and picks the analysis runner. |
+| [`detect-changes`](.github/actions/detect-changes) | Reports code, workflow, macOS and Android changes, and picks the analysis runner. |
 
 ### Analysis and coverage
 
