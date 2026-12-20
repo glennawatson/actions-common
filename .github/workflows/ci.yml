@@ -5,6 +5,7 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  merge_group:
   schedule:
     - cron: '30 5 * * 1'
   workflow_dispatch:
@@ -133,6 +134,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Require both builds, both CodeQL analyses and SonarCloud
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
-        run: exit 1
+      - name: Require every job
+        uses: $/.github/actions/ci-result
+        with:
+          needs: ${{ toJSON(needs) }}
+          fail-on-skipped: 'true'
