@@ -1,12 +1,13 @@
 #!/usr/bin/env -S dotnet run --file
 #:property TargetFramework=net11.0
 #:property PublishAot=false
+#:include ../GitHubActions.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Diagnostics;
+using ActionsCommon;
 
 return await Program.RunAsync(args).ConfigureAwait(false);
 
@@ -32,13 +33,13 @@ internal static partial class Program
     {
         if (args is not [var package, var expectFiles, var smokeCommand])
         {
-            Console.WriteLine("::error::Expected the package, expected paths and smoke command arguments.");
+            GitHubActions.Error("Expected the package, expected paths and smoke command arguments.");
             return UsageError;
         }
 
         if (!OperatingSystem.IsWindows())
         {
-            Console.WriteLine("::error::MSI verification runs on Windows only.");
+            GitHubActions.Error("MSI verification runs on Windows only.");
             return UsageError;
         }
 
@@ -56,13 +57,16 @@ internal static partial class Program
         var temp = Environment.GetEnvironmentVariable("RUNNER_TEMP") ?? Path.GetTempPath();
         var logs = new[] { Path.Combine(temp, "msi-verify-admin.log"), Path.Combine(temp, "msi-verify-install.log"), Path.Combine(temp, "msi-verify-uninstall.log") };
 
+        GitHubActions.Step($"Verifying MSI package {package}...");
         var passed = await VerifyAsync(msi, temp, logs, expectFiles, smokeCommand, cancellation.Token).ConfigureAwait(false);
         if (!passed)
         {
             await ShowLogsAsync(logs, CancellationToken.None).ConfigureAwait(false);
+            return CheckFailed;
         }
 
-        return passed ? 0 : CheckFailed;
+        GitHubActions.Success($"Verified MSI package {package}.");
+        return 0;
     }
 
     /// <summary>Extracts and installs the package, runs the checks, then uninstalls it.</summary>
@@ -77,11 +81,11 @@ internal static partial class Program
     {
         // An administrative extract reads every file in the package without installing it.
         // Exit code 3010 (success, restart needed) counts as a failure.
-        if (!await RunStepAsync(
+        if (!await GitHubActions.TryRunGroupAsync(
                 "Extract the package",
                 new(MsiExec, ["/a", msi, "/qn", $"TARGETDIR={Path.Combine(temp, "msi-verify-admin")}", "/l*v", logs[0]]),
                 cancellationToken).ConfigureAwait(false)
-            || !await RunStepAsync("Install the package", new(MsiExec, ["/i", msi, "/qn", "/l*v", logs[1]]), cancellationToken).ConfigureAwait(false))
+            || !await GitHubActions.TryRunGroupAsync("Install the package", new(MsiExec, ["/i", msi, "/qn", "/l*v", logs[1]]), cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
@@ -90,14 +94,14 @@ internal static partial class Program
         try
         {
             passed = CheckExpectedPaths(expectFiles)
-                && (smokeCommand is "" || await RunStepAsync(
+                && (smokeCommand is "" || await GitHubActions.TryRunGroupAsync(
                     "Run the smoke command",
                     new("pwsh", ["-NoProfile", "-NonInteractive", "-Command", smokeCommand]),
                     cancellationToken).ConfigureAwait(false));
         }
         finally
         {
-            var uninstalled = await RunStepAsync("Uninstall the package", new(MsiExec, ["/x", msi, "/qn", "/l*v", logs[2]]), CancellationToken.None).ConfigureAwait(false);
+            var uninstalled = await GitHubActions.TryRunGroupAsync("Uninstall the package", new(MsiExec, ["/x", msi, "/qn", "/l*v", logs[2]]), CancellationToken.None).ConfigureAwait(false);
             passed = passed && uninstalled;
         }
 
@@ -115,11 +119,11 @@ internal static partial class Program
             var path = Environment.ExpandEnvironmentVariables(line);
             if (File.Exists(path) || Directory.Exists(path))
             {
-                Console.WriteLine($"Found {path}");
+                GitHubActions.Success($"Found {path}");
                 continue;
             }
 
-            Console.WriteLine($"::error::Expected path is missing: {path}");
+            GitHubActions.Error($"Expected path is missing: {path}");
             allFound = false;
         }
 
@@ -141,31 +145,13 @@ internal static partial class Program
 
             // msiexec writes its verbose logs as UTF-16, which File.ReadAllLinesAsync detects from the byte order mark.
             var lines = await File.ReadAllLinesAsync(log, cancellationToken).ConfigureAwait(false);
-            Console.WriteLine($"::group::{Path.GetFileName(log)}");
-            foreach (var line in lines.AsSpan(Math.Max(0, lines.Length - LogTailLines)))
+            using (GitHubActions.Group(Path.GetFileName(log)))
             {
-                Console.WriteLine(line);
+                foreach (var line in lines.AsSpan(Math.Max(0, lines.Length - LogTailLines)))
+                {
+                    Console.WriteLine(line);
+                }
             }
-
-            Console.WriteLine("::endgroup::");
         }
-    }
-
-    /// <summary>Runs one command in a log group and reports a failure.</summary>
-    /// <param name="title">The log group title.</param>
-    /// <param name="startInfo">The command to run.</param>
-    /// <param name="cancellationToken">Cancels the command.</param>
-    /// <returns>Whether the command exited with 0.</returns>
-    private static async Task<bool> RunStepAsync(string title, ProcessStartInfo startInfo, CancellationToken cancellationToken)
-    {
-        Console.WriteLine($"::group::{title}");
-        var status = await Process.RunAsync(startInfo, cancellationToken).ConfigureAwait(false);
-        Console.WriteLine("::endgroup::");
-        if (status.ExitCode != 0)
-        {
-            Console.WriteLine($"::error::{title} failed with exit code {status.ExitCode}.");
-        }
-
-        return status.ExitCode == 0;
     }
 }

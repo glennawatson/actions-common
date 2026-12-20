@@ -1,8 +1,10 @@
+#!/usr/bin/env -S dotnet run --file
+#:package System.IO.Hashing
+#:include ../GitHubActions.cs
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
-
-#:package System.IO.Hashing
 
 using System.Buffers;
 using System.Globalization;
@@ -12,13 +14,14 @@ using System.IO.Hashing;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
+using ActionsCommon;
 using Microsoft.Win32.SafeHandles;
 using static System.Buffers.Binary.BinaryPrimitives;
 using static System.Environment;
 
 if (args is not [var work, var source, var volumeName, var output, var applicationsLink])
 {
-    Console.WriteLine("::error::Expected the working folder, source, volume name, output and applications-link arguments.");
+    GitHubActions.Error("Expected the working folder, source, volume name, output and applications-link arguments.");
     return Program.UsageError;
 }
 
@@ -28,9 +31,11 @@ output = Path.GetFullPath(output, work);
 
 if (!Directory.Exists(source))
 {
-    Console.WriteLine($"::error::source folder not found: {source}");
+    GitHubActions.Error($"Source folder not found: {source}");
     return 1;
 }
+
+GitHubActions.Step($"Building DMG image {output} (volume '{volumeName}')...");
 
 var executables = (GetEnvironmentVariable("DMG_EXECUTABLES") ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
@@ -42,7 +47,7 @@ _ = Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 
 var length = Program.WriteImage(image, output);
 
-Console.WriteLine($"wrote {output}: {items.Count - 1} entries, {image.Length / Program.Mebibyte} MiB volume, {length / Program.Kibibyte} KiB image");
+GitHubActions.Success($"Wrote {output}: {items.Count - 1} entries, {image.Length / Program.Mebibyte} MiB volume, {length / Program.Kibibyte} KiB image.");
 
 return 0;
 

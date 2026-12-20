@@ -1,17 +1,20 @@
+#!/usr/bin/env -S dotnet run --file
+#:include ../GitHubActions.cs
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
 using System.Buffers;
-using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using ActionsCommon;
 using static System.Environment;
 
 if (args is not [var timestampUrl, var authenticodeGlob, var nugetGlob, var rpmGlob, var checksumsGlob])
 {
-    Console.WriteLine("::error::Expected the timestamp URL, authenticode glob, NuGet glob, RPM glob and checksums glob arguments.");
+    GitHubActions.Error("Expected the timestamp URL, authenticode glob, NuGet glob, RPM glob and checksums glob arguments.");
     return Program.UsageError;
 }
 
@@ -36,38 +39,37 @@ if (toSign.Length > 0)
 {
     if ((GetEnvironmentVariable("CERTUM_USER_ID"), GetEnvironmentVariable("CERTUM_OTP_URI")) is not ({ Length: > 0 }, { Length: > 0 }))
     {
-        Console.WriteLine("::error::Map the CERTUM_USER_ID and CERTUM_OTP_URI secrets into the job env.");
+        GitHubActions.Error("Map the CERTUM_USER_ID and CERTUM_OTP_URI secrets into the job env.");
         return 1;
     }
 
     await Program.WaitForFreshTotpWindowAsync(CancellationToken.None).ConfigureAwait(false);
 
     // One run signs every file, so SafeSign logs in to SimplySign once. It reads the credentials from the environment.
-    Console.WriteLine("::group::sign files");
-    var sign = await Process.RunAsync(
+    var signExit = await GitHubActions.RunGroupAsync(
+        $"Sign {toSign.Length} file(s) with SafeSign",
         "safesign",
         ["sign", .. toSign, "--provider", "certum", "--hash", "SHA256", "--timestamp-url", timestampUrl],
         cancellationToken: CancellationToken.None).ConfigureAwait(false);
-    Console.WriteLine("::endgroup::");
-    if (sign is { ExitCode: not 0 })
+    if (signExit is not 0)
     {
-        return sign.ExitCode;
+        return signExit;
     }
 
     await Program.RecordTotpWindowAsync(CancellationToken.None).ConfigureAwait(false);
+    GitHubActions.Success($"Signed {toSign.Length} file(s).");
 }
 
 foreach (var package in nuget)
 {
-    Console.WriteLine($"::group::verify {package}");
-    var verify = await Process.RunAsync(
+    var verifyExit = await GitHubActions.RunGroupAsync(
+        $"Verify {package}",
         "dotnet",
         ["nuget", "verify", package, "--all", "--verbosity", "detailed"],
         cancellationToken: CancellationToken.None).ConfigureAwait(false);
-    Console.WriteLine("::endgroup::");
-    if (verify is { ExitCode: not 0 })
+    if (verifyExit is not 0)
     {
-        return verify.ExitCode;
+        return verifyExit;
     }
 }
 
@@ -76,7 +78,7 @@ if (checksumsGlob is { Length: > 0 })
     var folder = Path.GetDirectoryName(checksumsGlob) is { Length: > 0 } directory ? directory : ".";
     var content = Program.Checksums(checksumFiles);
     await File.WriteAllBytesAsync(Path.Combine(folder, Program.ChecksumsName), content, CancellationToken.None).ConfigureAwait(false);
-    Console.WriteLine($"Wrote {Program.ChecksumsName} for {checksumFiles.Length} files.");
+    GitHubActions.Success($"Wrote {Program.ChecksumsName} for {checksumFiles.Length} files.");
 }
 
 return 0;
@@ -115,7 +117,7 @@ internal static partial class Program
         var folder = Path.GetDirectoryName(glob) is { Length: > 0 } directory ? directory : ".";
         if (!Directory.Exists(folder))
         {
-            Console.WriteLine($"::error::no files matched: {glob}");
+            GitHubActions.Error($"No files matched: {glob}");
             files = [];
             return false;
         }
@@ -131,7 +133,7 @@ internal static partial class Program
 
         if (matched is [])
         {
-            Console.WriteLine($"::error::no files matched: {glob}");
+            GitHubActions.Error($"No files matched: {glob}");
             files = [];
             return false;
         }
@@ -166,21 +168,17 @@ internal static partial class Program
             return;
         }
 
+        GitHubActions.Info(string.Create(CultureInfo.InvariantCulture, $"Waiting {delay.TotalSeconds:F1}s for the next 30-second SimplySign TOTP window..."));
         await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Records the current 30-second TOTP step in GITHUB_ENV so a later step does not reuse the same code.</summary>
     /// <param name="cancellationToken">Stops the file write.</param>
     /// <returns>A task that completes when the step is recorded.</returns>
-    internal static async Task RecordTotpWindowAsync(CancellationToken cancellationToken)
+    internal static Task RecordTotpWindowAsync(CancellationToken cancellationToken)
     {
-        if (GetEnvironmentVariable("GITHUB_ENV") is not { Length: > 0 } envFile)
-        {
-            return;
-        }
-
         var step = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / TotpPeriodSeconds;
-        await File.AppendAllLinesAsync(envFile, [$"{LastTotpStepVariable}={step}"], cancellationToken).ConfigureAwait(false);
+        return GitHubActions.ExportVariablesAsync([(LastTotpStepVariable, step.ToString(CultureInfo.InvariantCulture))], cancellationToken);
     }
 
     /// <summary>Writes SHA256SUMS in the format sha256sum -c reads: hash, two spaces, file name, newline.</summary>

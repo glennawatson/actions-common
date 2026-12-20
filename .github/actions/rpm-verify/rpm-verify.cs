@@ -1,12 +1,13 @@
 #!/usr/bin/env -S dotnet run --file
 #:property TargetFramework=net11.0
 #:property PublishAot=false
+#:include ../GitHubActions.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Diagnostics;
+using ActionsCommon;
 
 return await Program.RunAsync(args).ConfigureAwait(false);
 
@@ -26,7 +27,7 @@ internal static partial class Program
     {
         if (args is not [var package, var name, var expectFiles, var smokeCommand])
         {
-            Console.WriteLine("::error::Expected the package, package name, expected paths and smoke command arguments.");
+            GitHubActions.Error("Expected the package, package name, expected paths and smoke command arguments.");
             return UsageError;
         }
 
@@ -41,19 +42,27 @@ internal static partial class Program
         var workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") ?? Directory.GetCurrentDirectory();
         Directory.SetCurrentDirectory(workspace);
 
+        GitHubActions.Step($"Verifying RPM package {package} ({name})...");
+
         // Fedora images set tsflags=nodocs; clearing it stops rpm -V reporting missing docs.
-        if (!await RunStepAsync("Install the package", new("dnf", ["install", "-y", "--setopt=tsflags=", Path.GetFullPath(package)]), cancellation.Token).ConfigureAwait(false))
+        if (!await GitHubActions.TryRunGroupAsync("Install the package", new("dnf", ["install", "-y", "--setopt=tsflags=", Path.GetFullPath(package)]), cancellation.Token).ConfigureAwait(false))
         {
             return CheckFailed;
         }
 
         try
         {
-            return await VerifyAsync(name, expectFiles, smokeCommand, cancellation.Token).ConfigureAwait(false) ? 0 : CheckFailed;
+            if (!await VerifyAsync(name, expectFiles, smokeCommand, cancellation.Token).ConfigureAwait(false))
+            {
+                return CheckFailed;
+            }
+
+            GitHubActions.Success($"Verified RPM package {name}.");
+            return 0;
         }
         finally
         {
-            await RunStepAsync("Remove the package", new("dnf", ["remove", "-y", name]), CancellationToken.None).ConfigureAwait(false);
+            _ = await GitHubActions.TryRunGroupAsync("Remove the package", new("dnf", ["remove", "-y", name]), CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -64,10 +73,10 @@ internal static partial class Program
     /// <param name="cancellationToken">Cancels the checks.</param>
     /// <returns>Whether every check passed.</returns>
     private static async Task<bool> VerifyAsync(string name, string expectFiles, string smokeCommand, CancellationToken cancellationToken) =>
-        await RunStepAsync("List the installed files", new("rpm", ["-ql", name]), cancellationToken).ConfigureAwait(false)
-        && await RunStepAsync("Verify the installed files", new("rpm", ["-V", name]), cancellationToken).ConfigureAwait(false)
+        await GitHubActions.TryRunGroupAsync("List the installed files", new("rpm", ["-ql", name]), cancellationToken).ConfigureAwait(false)
+        && await GitHubActions.TryRunGroupAsync("Verify the installed files", new("rpm", ["-V", name]), cancellationToken).ConfigureAwait(false)
         && CheckExpectedPaths(expectFiles)
-        && (smokeCommand is "" || await RunStepAsync("Run the smoke command", new("bash", ["-euo", "pipefail", "-c", smokeCommand]), cancellationToken).ConfigureAwait(false));
+        && (smokeCommand is "" || await GitHubActions.TryRunGroupAsync("Run the smoke command", new("bash", ["-euo", "pipefail", "-c", smokeCommand]), cancellationToken).ConfigureAwait(false));
 
     /// <summary>Checks that every expected path exists.</summary>
     /// <param name="expectFiles">Paths that must exist, one per line.</param>
@@ -79,32 +88,14 @@ internal static partial class Program
         {
             if (File.Exists(path) || Directory.Exists(path))
             {
-                Console.WriteLine($"Found {path}");
+                GitHubActions.Success($"Found {path}");
                 continue;
             }
 
-            Console.WriteLine($"::error::Expected path is missing: {path}");
+            GitHubActions.Error($"Expected path is missing: {path}");
             allFound = false;
         }
 
         return allFound;
-    }
-
-    /// <summary>Runs one command in a log group and reports a failure.</summary>
-    /// <param name="title">The log group title.</param>
-    /// <param name="startInfo">The command to run.</param>
-    /// <param name="cancellationToken">Cancels the command.</param>
-    /// <returns>Whether the command exited with 0.</returns>
-    private static async Task<bool> RunStepAsync(string title, ProcessStartInfo startInfo, CancellationToken cancellationToken)
-    {
-        Console.WriteLine($"::group::{title}");
-        var status = await Process.RunAsync(startInfo, cancellationToken).ConfigureAwait(false);
-        Console.WriteLine("::endgroup::");
-        if (status.ExitCode != 0)
-        {
-            Console.WriteLine($"::error::{title} failed with exit code {status.ExitCode}.");
-        }
-
-        return status.ExitCode == 0;
     }
 }

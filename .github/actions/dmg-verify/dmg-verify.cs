@@ -1,12 +1,14 @@
 #!/usr/bin/env -S dotnet run --file
 #:property TargetFramework=net11.0
 #:property PublishAot=false
+#:include ../GitHubActions.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using ActionsCommon;
 
 return await Program.RunAsync(args).ConfigureAwait(false);
 
@@ -29,7 +31,7 @@ internal static partial class Program
     {
         if (args is not [var package, var app, var signedInput, var smokeCommand] || !bool.TryParse(signedInput, out var signed))
         {
-            Console.WriteLine("::error::Expected the image, app name, a true or false signed flag and the smoke command.");
+            GitHubActions.Error("Expected the image, app name, a true or false signed flag and the smoke command.");
             return UsageError;
         }
 
@@ -47,8 +49,10 @@ internal static partial class Program
         var mountPoint = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP") ?? Path.GetTempPath(), "dmg-verify");
         _ = Directory.CreateDirectory(mountPoint);
 
-        if (!await RunStepAsync("Verify the image", new(Hdiutil, ["verify", image]), cancellation.Token).ConfigureAwait(false)
-            || !await RunStepAsync(
+        GitHubActions.Step($"Verifying DMG image {package} ({app})...");
+
+        if (!await GitHubActions.TryRunGroupAsync("Verify the image", new(Hdiutil, ["verify", image]), cancellation.Token).ConfigureAwait(false)
+            || !await GitHubActions.TryRunGroupAsync(
                 "Mount the image",
                 new(Hdiutil, ["attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mountPoint, image]),
                 cancellation.Token).ConfigureAwait(false))
@@ -58,11 +62,17 @@ internal static partial class Program
 
         try
         {
-            return await VerifyAsync(Path.Combine(mountPoint, app), signed, smokeCommand, cancellation.Token).ConfigureAwait(false) ? 0 : CheckFailed;
+            if (!await VerifyAsync(Path.Combine(mountPoint, app), signed, smokeCommand, cancellation.Token).ConfigureAwait(false))
+            {
+                return CheckFailed;
+            }
+
+            GitHubActions.Success($"Verified DMG image {package}.");
+            return 0;
         }
         finally
         {
-            await RunStepAsync("Detach the image", new(Hdiutil, ["detach", mountPoint]), CancellationToken.None).ConfigureAwait(false);
+            _ = await GitHubActions.TryRunGroupAsync("Detach the image", new(Hdiutil, ["detach", mountPoint]), CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -76,13 +86,13 @@ internal static partial class Program
     {
         if (!Directory.Exists(appPath))
         {
-            Console.WriteLine($"::error::The image has no {Path.GetFileName(appPath)}.");
+            GitHubActions.Error($"The image has no {Path.GetFileName(appPath)}.");
             return false;
         }
 
-        Console.WriteLine($"Found {appPath}");
+        GitHubActions.Success($"Found {appPath}");
         if (signed
-            && !await RunStepAsync("Check the signature", new("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appPath]), cancellationToken).ConfigureAwait(false))
+            && !await GitHubActions.TryRunGroupAsync("Check the signature", new("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appPath]), cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
@@ -94,24 +104,6 @@ internal static partial class Program
 
         var smoke = new ProcessStartInfo("bash", ["-euo", "pipefail", "-c", smokeCommand]);
         smoke.Environment["APP_PATH"] = appPath;
-        return await RunStepAsync("Run the smoke command", smoke, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Runs one command in a log group and reports a failure.</summary>
-    /// <param name="title">The log group title.</param>
-    /// <param name="startInfo">The command to run.</param>
-    /// <param name="cancellationToken">Cancels the command.</param>
-    /// <returns>Whether the command exited with 0.</returns>
-    private static async Task<bool> RunStepAsync(string title, ProcessStartInfo startInfo, CancellationToken cancellationToken)
-    {
-        Console.WriteLine($"::group::{title}");
-        var status = await Process.RunAsync(startInfo, cancellationToken).ConfigureAwait(false);
-        Console.WriteLine("::endgroup::");
-        if (status.ExitCode != 0)
-        {
-            Console.WriteLine($"::error::{title} failed with exit code {status.ExitCode}.");
-        }
-
-        return status.ExitCode == 0;
+        return await GitHubActions.TryRunGroupAsync("Run the smoke command", smoke, cancellationToken).ConfigureAwait(false);
     }
 }

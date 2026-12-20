@@ -1,15 +1,18 @@
+#!/usr/bin/env -S dotnet run --file
+#:package Microsoft.Extensions.FileSystemGlobbing
+#:include ../GitHubActions.cs
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-#:package Microsoft.Extensions.FileSystemGlobbing
-
 using System.Diagnostics;
+using ActionsCommon;
 using Microsoft.Extensions.FileSystemGlobbing;
 
 if (args is not [var root, var apps, var configuration, .. var optional] || optional.Length > 1)
 {
-    Console.WriteLine("::error::Expected the repository root, app globs and configuration arguments, and optionally the SonarQube temp path.");
+    GitHubActions.Error("Expected the repository root, app globs and configuration arguments, and optionally the SonarQube temp path.");
     return Program.UsageError;
 }
 
@@ -21,18 +24,23 @@ var files = Program.FindApps(root, apps);
 
 if (files.Count == 0)
 {
-    Console.WriteLine($"::error::No file-based apps match: {apps.ReplaceLineEndings(", ")}");
+    GitHubActions.Error($"No file-based apps match: {apps.ReplaceLineEndings(", ")}");
     return 1;
 }
+
+GitHubActions.Step($"Building {files.Count} file-based app(s) ({configuration})...");
 
 List<string> failed = [];
 
 foreach (var file in files)
 {
-    var relative = Path.GetRelativePath(root, file);
-    Console.WriteLine($"::group::{relative}");
-    var exitCode = Process.Run("dotnet", ["build", file, "--configuration", configuration, .. Program.SonarQubeSwitch(sonarQubeTempPath)]).ExitCode;
-    Console.WriteLine("::endgroup::");
+    var relative = GitHubActions.NormalizeFilePath(Path.GetRelativePath(root, file), root);
+    int exitCode;
+    using (GitHubActions.Group(relative))
+    {
+        exitCode = Process.Run("dotnet", ["build", file, "--configuration", configuration, .. Program.SonarQubeSwitch(sonarQubeTempPath)]).ExitCode;
+    }
+
     if (exitCode != 0)
     {
         failed.Add(relative);
@@ -41,12 +49,18 @@ foreach (var file in files)
 
 foreach (var relative in failed)
 {
-    Console.WriteLine($"::error file={relative}::{relative} does not build");
+    GitHubActions.Error($"{relative} does not build", file: relative);
 }
 
-Console.WriteLine($"Built {files.Count - failed.Count} of {files.Count} file-based apps.");
+if (failed.Count == 0)
+{
+    GitHubActions.Success($"Built {files.Count} of {files.Count} file-based apps.");
+    return 0;
+}
 
-return failed.Count == 0 ? 0 : 1;
+GitHubActions.Info($"Built {files.Count - failed.Count} of {files.Count} file-based apps ({failed.Count} failed).");
+
+return 1;
 
 /// <summary>Builds every C# file-based app that matches a set of globs.</summary>
 internal static partial class Program

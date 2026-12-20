@@ -1,3 +1,6 @@
+#!/usr/bin/env -S dotnet run --file
+#:include ../GitHubActions.cs
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
@@ -7,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using ActionsCommon;
 using Field = (string Key, string[] Values, bool Scalar);
 
 return Program.Run();
@@ -52,11 +56,12 @@ internal static partial class Program
         var packages = problem is null ? FindPackages(debs, out problem) : [];
         if (problem is not null)
         {
-            Console.WriteLine($"::error::{problem}");
+            GitHubActions.Error(problem);
             return 1;
         }
 
         var pkgver = ArchVersion(version);
+        GitHubActions.Step($"Generating AUR metadata for {name} {pkgver}-{release}...");
         var fields = Fields(name, pkgver, release, packages);
         foreach (var package in packages)
         {
@@ -64,13 +69,14 @@ internal static partial class Program
             var url = template.Replace("{version}", version, StringComparison.Ordinal).Replace("{file}", package.File, StringComparison.Ordinal);
             fields.Add(($"source_{package.Arch}", [$"{name}-{pkgver}-{package.Arch}.deb::{url}"], false));
             fields.Add(($"sha256sums_{package.Arch}", [package.Sha256], false));
+            GitHubActions.Detail(package.Arch, $"{package.File} (sha256:{package.Sha256})");
         }
 
         var output = Input("AUR_OUTPUT");
         _ = Directory.CreateDirectory(output);
         File.WriteAllText(Path.Combine(output, "PKGBUILD"), Pkgbuild(name, fields, packages));
         File.WriteAllText(Path.Combine(output, ".SRCINFO"), Srcinfo(name, fields));
-        Console.WriteLine($"Wrote {Path.Combine(output, "PKGBUILD")} and .SRCINFO for {name} {pkgver}-{release}.");
+        GitHubActions.Success($"Wrote {Path.Combine(output, "PKGBUILD")} and .SRCINFO for {name} {pkgver}-{release}.");
         return 0;
     }
 

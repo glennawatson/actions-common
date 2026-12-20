@@ -1,10 +1,13 @@
+#!/usr/bin/env -S dotnet run --file
+#:include ../GitHubActions.cs
+
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
-using System.Diagnostics;
 using System.Text.Unicode;
 using System.Xml.Linq;
+using ActionsCommon;
 using static System.Environment;
 
 return Program.Run(args);
@@ -80,7 +83,7 @@ internal static partial class Program
                 var extraBeginArgs, var exclusions, var coverageExclusions, var cpdExclusions, var testExclusions, var ignoreRules,
             ])
         {
-            Console.WriteLine("::error::Expected validate, begin and the twelve SonarScanner begin arguments, or end and the working directory.");
+            GitHubActions.Error("Expected validate, begin and the twelve SonarScanner begin arguments, or end and the working directory.");
             return UsageError;
         }
 
@@ -90,7 +93,8 @@ internal static partial class Program
         }
 
         ImportTargetsIntoBuilds();
-        return Process.Run(
+        return GitHubActions.RunGroup(
+            $"SonarScanner begin ({projectKey})",
             "dotnet",
             MergeProperties([
                 "sonarscanner", "begin",
@@ -111,7 +115,7 @@ internal static partial class Program
                 .. Switch("/d:sonar.test.exclusions=", testExclusions),
                 .. Switch("/v:", version),
                 .. extraBeginArgs.Split(' ', StringSplitOptions.RemoveEmptyEntries),
-            ])).ExitCode;
+            ]));
     }
 
     /// <summary>Finishes the analysis and uploads it to SonarCloud.</summary>
@@ -130,7 +134,7 @@ internal static partial class Program
         var standIns = CreateFileBasedAppProjectStandIns();
         try
         {
-            return Process.Run("dotnet", ["sonarscanner", "end", $"/d:sonar.token={GetEnvironmentVariable(TokenVariable)}"]).ExitCode;
+            return GitHubActions.RunGroup("SonarScanner end", "dotnet", ["sonarscanner", "end", $"/d:sonar.token={GetEnvironmentVariable(TokenVariable)}"]);
         }
         finally
         {
@@ -162,7 +166,7 @@ internal static partial class Program
 
             File.WriteAllBytes(projectPath, []);
             created.Add(projectPath);
-            Console.WriteLine($"File-based app {projectPath[..^FileBasedAppProjectSuffix.Length]}: created an empty {Path.GetFileName(projectPath)} so the scanner analyzes it.");
+            GitHubActions.Info($"File-based app {projectPath[..^FileBasedAppProjectSuffix.Length]}: created an empty {Path.GetFileName(projectPath)} so the scanner analyzes it.");
         }
 
         return created;
@@ -171,12 +175,12 @@ internal static partial class Program
     /// <summary>Imports sonarcloud.targets into every later build of the job, through the hook MSBuild has for it.</summary>
     private static void ImportTargetsIntoBuilds()
     {
-        if (GetEnvironmentVariable("GITHUB_ENV") is not { Length: > 0 } environmentFile || GetEnvironmentVariable("GITHUB_ACTION_PATH") is not { Length: > 0 } actionFolder)
+        if (GetEnvironmentVariable("GITHUB_ACTION_PATH") is not { Length: > 0 } actionFolder)
         {
             return;
         }
 
-        File.AppendAllText(environmentFile, $"CustomAfterMicrosoftCommonTargets={Path.Combine(actionFolder, "sonarcloud.targets")}{NewLine}");
+        GitHubActions.ExportVariable("CustomAfterMicrosoftCommonTargets", Path.Combine(actionFolder, "sonarcloud.targets"));
     }
 
     /// <summary>Takes the files Sonar cannot analyze out of each project's list, as it warns about every one of them.</summary>
@@ -202,7 +206,7 @@ internal static partial class Program
             }
 
             File.WriteAllLines(list, kept);
-            Console.WriteLine($"{list}: left out {files.Length - kept.Length} file(s) that are missing, outside the analyzed folder or not text.");
+            GitHubActions.Info($"{list}: left out {files.Length - kept.Length} file(s) that are missing, outside the analyzed folder or not text.");
         }
     }
 
@@ -328,10 +332,11 @@ internal static partial class Program
     {
         if (GetEnvironmentVariable(TokenVariable) is { Length: > 0 })
         {
+            GitHubActions.Success("SONAR_TOKEN is configured.");
             return 0;
         }
 
-        Console.WriteLine("::error::SONAR_TOKEN is not set in the job/step env. Map the SONAR_TOKEN secret into env on the calling job/step (see this action's description).");
+        GitHubActions.Error("SONAR_TOKEN is not set in the job/step env. Map the SONAR_TOKEN secret into env on the calling job/step (see this action's description).");
         return MissingToken;
     }
 
@@ -350,7 +355,7 @@ internal static partial class Program
         var folder = Path.GetFullPath(relative, workspace);
         if (!IsInside(workspace, folder))
         {
-            Console.WriteLine($"::error::The folder '{relative}' is outside the workspace.");
+            GitHubActions.Error($"The folder '{relative}' is outside the workspace.");
             return false;
         }
 

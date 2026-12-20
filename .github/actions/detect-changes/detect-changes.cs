@@ -3,15 +3,18 @@
 #:property PublishAot=false
 #:package Microsoft.Build
 #:package Microsoft.Extensions.FileSystemGlobbing
+#:include ../GitHubActions.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using ActionsCommon;
 using Microsoft.Build.Construction;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Exceptions;
@@ -56,6 +59,9 @@ internal static partial class Program
     /// <summary>The Apple Watch platform name.</summary>
     private const string WatchOs = "watchos";
 
+    /// <summary>The Android platform name and output key.</summary>
+    private const string Android = "android";
+
     /// <summary>Compares the changed files and writes the actions outputs.</summary>
     /// <param name="args">The event, previous commit and the enabled platform checks.</param>
     /// <returns>The process exit code.</returns>
@@ -64,11 +70,12 @@ internal static partial class Program
         if (args is not [var eventName, var before, var macOsInput, var analysisInput]
             || !bool.TryParse(macOsInput, out var detectMacOs) || !bool.TryParse(analysisInput, out var detectAnalysisRunner))
         {
-            Console.WriteLine("::error::Expected the event name, previous commit and two true or false platform checks.");
+            GitHubActions.Error("Expected the event name, previous commit and two true or false platform checks.");
             return UsageError;
         }
 
         Directory.SetCurrentDirectory(GetEnvironmentVariable("GITHUB_WORKSPACE")!);
+        GitHubActions.Step($"Detecting repository changes for event '{eventName}'...");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TimeoutSeconds));
         await DetectAndReportAsync(eventName, before, detectMacOs, detectAnalysisRunner, timeout.Token).ConfigureAwait(false);
         return 0;
@@ -102,10 +109,20 @@ internal static partial class Program
             ? await DetectAnalysisRunnerAsync(cancellationToken).ConfigureAwait(false)
             : string.Empty;
 
-        Console.WriteLine($"Files: {files?.Length ?? 0}. Code: {code}. Workflows: {workflows}. macOS: {macOs}. Android: {android}. Simulators: {simulators}. Analysis runner: {analysisRunner}.");
-        await File.AppendAllLinesAsync(
-            GetEnvironmentVariable("GITHUB_OUTPUT")!,
-            [$"code={Format(code)}", $"workflows={Format(workflows)}", $"macos={Format(macOs)}", $"android={Format(android)}", $"apple-simulators={simulators}", $"analysis-runner={analysisRunner}"],
+        var runnerDisplay = analysisRunner.Length == 0 ? "(default)" : analysisRunner;
+        GitHubActions.Success(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"Detected changes: Files={files?.Length ?? 0}, Code={code}, Workflows={workflows}, macOS={macOs}, Android={android}, Simulators={simulators}, Analysis runner={runnerDisplay}."));
+        await GitHubActions.SetOutputsAsync(
+            [
+                ("code", Format(code)),
+                ("workflows", Format(workflows)),
+                (MacOs, Format(macOs)),
+                (Android, Format(android)),
+                ("apple-simulators", simulators),
+                ("analysis-runner", analysisRunner),
+            ],
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -710,7 +727,7 @@ internal static partial class Program
     /// <returns>Whether the name identifies Android.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool HasAndroidName(string value) =>
-        Array.Exists(value.Split(['.', '-', '_'], StringSplitOptions.TrimEntries), static part => part.Equals("android", StringComparison.OrdinalIgnoreCase));
+        Array.Exists(value.Split(['.', '-', '_'], StringSplitOptions.TrimEntries), static part => part.Equals(Android, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Checks Android target frameworks, platform identifiers and runtimes.</summary>
     /// <param name="value">The declared target list.</param>
@@ -719,7 +736,7 @@ internal static partial class Program
     private static bool HasAndroidTarget(string value) =>
         Array.Exists(
             value.Split(';', StringSplitOptions.TrimEntries),
-            static target => target.Equals("android", StringComparison.OrdinalIgnoreCase)
+            static target => target.Equals(Android, StringComparison.OrdinalIgnoreCase)
                 || target.StartsWith("android-", StringComparison.OrdinalIgnoreCase)
                 || (target.StartsWith("net", StringComparison.OrdinalIgnoreCase) && target.Contains("-android", StringComparison.OrdinalIgnoreCase)));
 

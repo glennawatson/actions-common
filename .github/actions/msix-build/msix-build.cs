@@ -1,4 +1,6 @@
+#!/usr/bin/env -S dotnet run --file
 #:package System.IO.Hashing
+#:include ../GitHubActions.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
@@ -15,6 +17,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using ActionsCommon;
 using Microsoft.Win32.SafeHandles;
 using static System.Environment;
 
@@ -134,12 +137,12 @@ internal static partial class Program
         try
         {
             var (output, count) = Build();
-            Console.WriteLine($"Built {output}: {count} files.");
+            GitHubActions.Success($"Built {output}: {count} files.");
             return 0;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or FormatException or OverflowException or UnauthorizedAccessException or ArgumentException)
         {
-            Console.WriteLine($"::error::{ex.Message}");
+            GitHubActions.Error(ex.Message);
             return 1;
         }
     }
@@ -178,6 +181,7 @@ internal static partial class Program
         var fileTypeName = Fallback(Input("MSIX_FILE_TYPE_NAME"), $"{displayName} document");
         var manifest = Manifest(app, Required("MSIX_LANGUAGE"), Required("MSIX_MIN_VERSION"), Required("MSIX_MAX_TESTED"), Lines("MSIX_FILE_TYPES"), fileTypeName, Lines("MSIX_CAPABILITIES"));
 
+        GitHubActions.Step($"Building MSIX package {output} ({files.Count} files)...");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(output)!);
         try
         {
@@ -288,7 +292,7 @@ internal static partial class Program
             if (new FileInfo(path).LinkTarget is not null)
             {
                 // Following a link could pull in a file from outside the source, such as an absolute path on the build machine.
-                Console.WriteLine($"::warning::skipped symbolic link {name}; MSIX packages cannot hold links");
+                GitHubActions.Warning($"Skipped symbolic link {name}; MSIX packages cannot hold links.");
                 continue;
             }
 
