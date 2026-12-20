@@ -40,15 +40,16 @@ on:
         default: true
         description: 'Run tests + collect coverage on each OS'
 
+      # Keep these defaults together until macos-latest provides Xcode 27.3.
       macosRunner:
         type: string
-        default: 'macos-latest'
+        default: 'xcode-27'
         description: 'Runner label for the macOS leg, e.g. xcode-27 for the image with the newest Xcode.'
 
       xcodeVersion:
         type: string
-        default: ''
-        description: 'Xcode the macOS leg selects, e.g. 27.2. Empty keeps the runner default. Each Apple workload needs the Xcode it was built with.'
+        default: '27.3'
+        description: 'Xcode the macOS leg selects. Pass an empty string to keep the runner default.'
 
       analysisRunner:
         type: string
@@ -386,7 +387,7 @@ jobs:
           # Both Windows legs report runner.os as Windows, so the Arm64 leg needs its own artifact names.
           artifact-suffix: ${{ runner.arch == 'ARM64' && '-ARM64' || '' }}
 
-  # Linux always builds. macOS builds only when the change affects projects with macOS target frameworks.
+  # Linux always builds. Add macOS when the change affects Apple projects or native inputs.
   build-unix:
     needs: changes
     if: ${{ !cancelled() }}

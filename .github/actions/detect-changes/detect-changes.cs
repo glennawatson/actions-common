@@ -173,7 +173,24 @@ internal static partial class Program
         return matcher.Match(files).Files;
     }
 
-    /// <summary>Recognizes Mac-specific project names and native build inputs.</summary>
+    /// <summary>Checks each affected project's own name before reading any MSBuild declarations.</summary>
+    /// <param name="projects">The project files that own the changed sources.</param>
+    /// <returns>Whether a project name identifies an Apple platform.</returns>
+    private static bool HasAppleProject(HashSet<string> projects)
+    {
+        foreach (var project in projects)
+        {
+            var projectName = Path.GetFileNameWithoutExtension(project);
+            if (HasAppleName(projectName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Recognizes Mac-specific paths and native build inputs.</summary>
     /// <param name="paths">The paths to match.</param>
     /// <returns>Whether a path names a Mac-specific project or native input.</returns>
     private static bool HasMacOsPaths(IEnumerable<string> paths)
@@ -212,7 +229,7 @@ internal static partial class Program
         }
 
         var candidates = CandidateProjects(tree, files);
-        if (matchMacOsPaths && (HasMacOsPaths(files ?? tree) || HasMacOsPaths(candidates)))
+        if (matchMacOsPaths && (HasAppleProject(candidates) || HasMacOsPaths(files ?? tree) || HasMacOsPaths(candidates)))
         {
             return true;
         }
@@ -226,7 +243,7 @@ internal static partial class Program
         try
         {
             using var projects = new ProjectSnapshots(revision, snapshots.FullName);
-            return await AnyPlatformProjectAsync(candidates, tree, projects, matchesTarget, matchesPackage, cancellationToken).ConfigureAwait(false);
+            return await AnyPlatformProjectAsync(candidates, tree, projects, matchesTarget, matchesPackage, matchMacOsPaths, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -240,6 +257,7 @@ internal static partial class Program
     /// <param name="snapshots">The MSBuild files read from Git.</param>
     /// <param name="matchesTarget">Tests a framework, platform or runtime declaration.</param>
     /// <param name="matchesPackage">Tests a package identifier.</param>
+    /// <param name="checkAppleName">Whether the project's own package ID can trigger an Apple build.</param>
     /// <param name="cancellationToken">Cancels reads from Git.</param>
     /// <returns>Whether an affected project declares the requested platform.</returns>
     private static async Task<bool> AnyPlatformProjectAsync(
@@ -248,6 +266,7 @@ internal static partial class Program
         ProjectSnapshots snapshots,
         Func<string, bool> matchesTarget,
         Func<string, bool> matchesPackage,
+        bool checkAppleName,
         CancellationToken cancellationToken)
     {
         HashSet<string> tracked = new(tree, StringComparer.Ordinal);
@@ -255,7 +274,7 @@ internal static partial class Program
         {
             var project = await snapshots.ReadAsync(path, cancellationToken).ConfigureAwait(false);
             var imports = await ReadBuildFilesAsync(path, tracked, snapshots, cancellationToken).ConfigureAwait(false);
-            if (project is null || imports is null || ProjectUsesPlatform(project, imports, matchesTarget, matchesPackage))
+            if (project is null || imports is null || ProjectUsesPlatform(project, imports, matchesTarget, matchesPackage, checkAppleName))
             {
                 return true;
             }
@@ -408,12 +427,14 @@ internal static partial class Program
     /// <param name="imports">The inherited build files.</param>
     /// <param name="matchesTarget">Tests a framework, platform or runtime declaration.</param>
     /// <param name="matchesPackage">Tests a package identifier.</param>
+    /// <param name="checkAppleName">Whether the project's own package ID can trigger an Apple build.</param>
     /// <returns>Whether the project uses the requested platform.</returns>
     private static bool ProjectUsesPlatform(
         ProjectRootElement project,
         List<ProjectRootElement> imports,
         Func<string, bool> matchesTarget,
-        Func<string, bool> matchesPackage)
+        Func<string, bool> matchesPackage,
+        bool checkAppleName)
     {
         Dictionary<string, List<string>> properties = [with(StringComparer.OrdinalIgnoreCase)];
         HashSet<string> overridden = [with(StringComparer.OrdinalIgnoreCase)];
@@ -431,7 +452,7 @@ internal static partial class Program
             ReadProperties(import, properties);
         }
 
-        if (ReferencesPlatform(project, properties, null, matchesTarget, matchesPackage))
+        if (HasApplePackageId(properties, checkAppleName) || ReferencesPlatform(project, properties, null, matchesTarget, matchesPackage))
         {
             return true;
         }
@@ -493,6 +514,13 @@ internal static partial class Program
 
         return false;
     }
+
+    /// <summary>Checks the package produced by the project, independently of its dependencies.</summary>
+    /// <param name="properties">The project's MSBuild properties.</param>
+    /// <param name="checkAppleName">Whether the build checks Apple project names.</param>
+    /// <returns>Whether the package ID identifies an Apple platform.</returns>
+    private static bool HasApplePackageId(Dictionary<string, List<string>> properties, bool checkAppleName) =>
+        checkAppleName && properties.ContainsKey("PackageId") && ReferencesMatchingValue("$(PackageId)", properties, HasAppleName);
 
     /// <summary>Follows property references reachable from a target or package declaration.</summary>
     /// <param name="initial">The value declared by MSBuild.</param>
@@ -601,6 +629,17 @@ internal static partial class Program
         || name.Equals(Ios, StringComparison.OrdinalIgnoreCase)
         || name.Equals(Tvos, StringComparison.OrdinalIgnoreCase)
         || name.Equals(WatchOs, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Matches Apple name segments even when a project targets plain .NET.</summary>
+    /// <param name="value">A project name, package identifier or alias.</param>
+    /// <returns>Whether the name identifies an Apple platform.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool HasAppleName(string value) =>
+        Array.Exists(
+            value.Split(['.', '-', '_', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            static name => IsMacPlatform(name)
+                || name.Equals("Apple", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Mac", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Checks whether a referenced NuGet package identifies a Mac platform.</summary>
     /// <param name="value">The package reference or an aliased package name.</param>
