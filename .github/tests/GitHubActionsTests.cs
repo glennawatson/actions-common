@@ -144,6 +144,34 @@ public sealed class GitHubActionsTests
         }
     }
 
+    /// <summary>Child processes can finish without a line terminator before the group closes.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task GroupEndsOnItsOwnLineAfterPartialOutput()
+    {
+        await using var writer = new StringWriter();
+        using (GitHubActions.Group(GroupTitle, writer, useColor: false))
+        {
+            await writer.WriteAsync(GroupBody).ConfigureAwait(false);
+        }
+
+        await Assert.That(writer.ToString().ReplaceLineEndings("\n")).IsEqualTo($"::group::{GroupTitle}\n{GroupBody}\n::endgroup::\n");
+    }
+
+    /// <summary>Terminal links retain their visible text in annotations and plain status lines.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task TerminalLinksPreserveOnlyVisibleText()
+    {
+        const string link = "\e]8;;https://example.org\a\e[32mOpen\e[0m\e]8;;\e\\";
+        await using var writer = new StringWriter();
+        GitHubActions.Warning(link, writer: writer);
+        GitHubActions.Info(link, writer, useColor: false);
+        GitHubActions.Detail("Project", $"{link}\r\nNext", writer, useColor: false);
+
+        await Assert.That(writer.ToString().ReplaceLineEndings("\n")).IsEqualTo("::warning::Open\nℹ Open\n  Project: Open\n  Project: Next\n");
+    }
+
     /// <summary>Verifies that coloured log helpers close ANSI sequences on each line and fall back cleanly when colour is disabled.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

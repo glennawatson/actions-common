@@ -132,8 +132,12 @@ internal static partial class GitHubActions
     /// <summary>Closes the active collapsible <c>::endgroup::</c> section in the workflow log.</summary>
     /// <param name="writer">Destination writer; defaults to <see cref="Console.Out"/>.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void EndGroup(TextWriter? writer = null) =>
-        (writer ?? Console.Out).WriteLine("::endgroup::");
+    internal static void EndGroup(TextWriter? writer = null)
+    {
+        // A child process can leave stdout mid-line. The runner recognises commands only at the start of a line.
+        var target = writer ?? Console.Out;
+        target.WriteLine($"{target.NewLine}::endgroup::");
+    }
 
     /// <summary>Opens a collapsible log group that automatically emits <c>::endgroup::</c> when disposed.</summary>
     /// <param name="title">The group header text.</param>
@@ -177,10 +181,8 @@ internal static partial class GitHubActions
     /// <param name="useColor">Overrides <see cref="IsColorEnabled"/> when specified.</param>
     internal static void Detail(string label, string value, TextWriter? writer = null, bool? useColor = null)
     {
-        var line = (useColor ?? IsColorEnabled)
-            ? $"  {AnsiDim}{label}:{AnsiReset} {AnsiCyan}{value}{AnsiReset}"
-            : $"  {label}: {value}";
-        (writer ?? Console.Out).WriteLine(line);
+        var name = StripAnsi(label).ReplaceLineEndings(" ");
+        WriteStyledLines(value, writer ?? Console.Out, useColor ?? IsColorEnabled, $"  {AnsiDim}{name}:{AnsiReset} {AnsiCyan}", AnsiReset, $"  {name}: ");
     }
 
     /// <summary>Runs a process inside a collapsible log group and optionally emits <c>::error::</c> when it exits non-zero.</summary>
@@ -450,9 +452,9 @@ internal static partial class GitHubActions
     internal static string StripAnsi(string value) =>
         value.Contains('\e', StringComparison.Ordinal) ? AnsiEscape().Replace(value, string.Empty) : value;
 
-    /// <summary>Matches ECMA-48 CSI and Fe escape sequences.</summary>
+    /// <summary>Matches OSC hyperlinks ending in BEL or ST before shorter CSI and Fe escape sequences.</summary>
     /// <returns>The compiled regular expression.</returns>
-    [GeneratedRegex(@"\e(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\e(?:\][^\a\e\r\n]*(?:\a|\e\\)?|\[[0-?]*[ -/]*[@-~]|[@-Z\\-_])", RegexOptions.CultureInvariant)]
     private static partial Regex AnsiEscape();
 
     /// <summary>Builds the comma-separated property list for an annotation command.</summary>
@@ -506,9 +508,8 @@ internal static partial class GitHubActions
         string colorSuffix,
         string plainPrefix)
     {
-        foreach (var rawLine in message.Split('\n'))
+        foreach (var line in StripAnsi(message).ReplaceLineEndings("\n").Split('\n'))
         {
-            var line = rawLine.TrimEnd('\r');
             writer.WriteLine(useColor ? $"{colorPrefix}{line}{colorSuffix}" : $"{plainPrefix}{line}");
         }
     }

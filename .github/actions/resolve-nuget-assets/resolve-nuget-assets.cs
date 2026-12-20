@@ -41,7 +41,7 @@ var result = await Process.RunAndCaptureTextAsync(
 if (result.ExitStatus.ExitCode != 0)
 {
     await Console.Error.WriteAsync(result.StandardError.AsMemory(), cancellation.Token).ConfigureAwait(false);
-    await Console.Out.WriteAsync(result.StandardOutput.AsMemory(), cancellation.Token).ConfigureAwait(false);
+    await Console.Out.WriteLineAsync(result.StandardOutput.AsMemory(), cancellation.Token).ConfigureAwait(false);
     GitHubActions.Error($"Failed to resolve ProjectAssetsFile for '{projectFile}' (exit code {result.ExitStatus.ExitCode}).");
     return result.ExitStatus.ExitCode;
 }
