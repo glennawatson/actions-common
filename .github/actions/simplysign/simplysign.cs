@@ -6,7 +6,6 @@
 // See the LICENSE file in the project root for full license information.
 
 using System.Buffers;
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using ActionsCommon;
@@ -37,18 +36,10 @@ string[] toSign = [.. authenticode, .. nuget, .. rpm];
 
 if (toSign.Length > 0)
 {
-    if ((GetEnvironmentVariable("CERTUM_USER_ID"), GetEnvironmentVariable("CERTUM_OTP_URI")) is not ({ Length: > 0 }, { Length: > 0 }))
-    {
-        GitHubActions.Error("Map the CERTUM_USER_ID and CERTUM_OTP_URI secrets into the job env.");
-        return 1;
-    }
-
-    await Program.WaitForFreshTotpWindowAsync(CancellationToken.None).ConfigureAwait(false);
-
     // One run signs every file, so SafeSign logs in to SimplySign once. It reads the credentials from the environment.
     var signExit = await GitHubActions.RunGroupAsync(
         $"Sign {toSign.Length} file(s) with SafeSign",
-        "safesign",
+        Path.Combine(GetEnvironmentVariable("RUNNER_TEMP")!, "dotnet-tools", OperatingSystem.IsWindows() ? "safesign.exe" : "safesign"),
         ["sign", .. toSign, "--provider", "certum", "--hash", "SHA256", "--timestamp-url", timestampUrl],
         cancellationToken: CancellationToken.None).ConfigureAwait(false);
     if (signExit is not 0)
@@ -56,7 +47,6 @@ if (toSign.Length > 0)
         return signExit;
     }
 
-    await Program.RecordTotpWindowAsync(CancellationToken.None).ConfigureAwait(false);
     GitHubActions.Success($"Signed {toSign.Length} file(s).");
 }
 
@@ -91,12 +81,6 @@ internal static partial class Program
 
     /// <summary>The file name written for release checksums.</summary>
     internal const string ChecksumsName = "SHA256SUMS";
-
-    /// <summary>The environment variable tracking the last 30-second TOTP step used in this job.</summary>
-    private const string LastTotpStepVariable = "CERTUM_LAST_TOTP_STEP";
-
-    /// <summary>The RFC 6238 TOTP period in seconds.</summary>
-    private const long TotpPeriodSeconds = 30;
 
     /// <summary>The two spaces sha256sum puts between the hash and the file name.</summary>
     private static readonly byte[] Separator = "  "u8.ToArray();
@@ -141,44 +125,6 @@ internal static partial class Program
         matched.Sort(StringComparer.Ordinal);
         files = [.. matched];
         return true;
-    }
-
-    /// <summary>Waits until the next 30-second TOTP window when an earlier step in the same job already used the current window.</summary>
-    /// <param name="cancellationToken">Stops the wait.</param>
-    /// <returns>A task that completes once the current 30-second TOTP window is unused.</returns>
-    internal static async Task WaitForFreshTotpWindowAsync(CancellationToken cancellationToken)
-    {
-        if (GetEnvironmentVariable(LastTotpStepVariable) is not { Length: > 0 } raw
-            || !long.TryParse(raw, CultureInfo.InvariantCulture, out var lastStep))
-        {
-            return;
-        }
-
-        var now = TimeProvider.System.GetUtcNow();
-        var currentStep = now.ToUnixTimeSeconds() / TotpPeriodSeconds;
-        if (currentStep > lastStep)
-        {
-            return;
-        }
-
-        var nextWindowStart = DateTimeOffset.FromUnixTimeSeconds((lastStep + 1) * TotpPeriodSeconds);
-        var delay = nextWindowStart - now + TimeSpan.FromSeconds(1);
-        if (delay <= TimeSpan.Zero)
-        {
-            return;
-        }
-
-        GitHubActions.Info(string.Create(CultureInfo.InvariantCulture, $"Waiting {delay.TotalSeconds:F1}s for the next 30-second SimplySign TOTP window..."));
-        await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Records the current 30-second TOTP step in GITHUB_ENV so a later step does not reuse the same code.</summary>
-    /// <param name="cancellationToken">Stops the file write.</param>
-    /// <returns>A task that completes when the step is recorded.</returns>
-    internal static Task RecordTotpWindowAsync(CancellationToken cancellationToken)
-    {
-        var step = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds() / TotpPeriodSeconds;
-        return GitHubActions.ExportVariablesAsync([(LastTotpStepVariable, step.ToString(CultureInfo.InvariantCulture))], cancellationToken);
     }
 
     /// <summary>Writes SHA256SUMS in the format sha256sum -c reads: hash, two spaces, file name, newline.</summary>
