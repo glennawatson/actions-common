@@ -12,7 +12,7 @@ using System.Text.Json;
 
 return await Program.RunAsync(args).ConfigureAwait(false);
 
-/// <summary>Boots an iOS or tvOS simulator, and runs a test project on it with dotnet test.</summary>
+/// <summary>Runs a .NET test project or watchOS Xcode scheme on its simulator.</summary>
 internal static partial class Program
 {
     /// <summary>The exit code for missing or invalid arguments.</summary>
@@ -38,6 +38,7 @@ internal static partial class Program
     {
         ["ios"] = new("iOS", "iPhone", "iphonesimulator"),
         ["tvos"] = new("tvOS", "Apple TV", "appletvsimulator"),
+        ["watchos"] = new("watchOS", "Apple Watch", "watchsimulator"),
     };
 
     /// <summary>Runs the tests on a booted simulator.</summary>
@@ -62,7 +63,7 @@ internal static partial class Program
         var platformName = framework[(framework.IndexOf('-', StringComparison.Ordinal) + 1)..].TrimEnd("0123456789.".ToCharArray());
         if (!Platforms.TryGetValue(platformName, out var platform))
         {
-            Console.WriteLine($"::error::'{framework}' is not an iOS or tvOS target framework.");
+            Console.WriteLine($"::error::Expected an iOS or tvOS target framework or watchos. Received '{framework}'.");
             return UsageError;
         }
 
@@ -87,6 +88,15 @@ internal static partial class Program
         }
 
         var workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") ?? Directory.GetCurrentDirectory();
+        if (platformName.Equals("watchos", StringComparison.OrdinalIgnoreCase))
+        {
+            // watchOS has no .NET workload. Use the checkout's shared Xcode scheme.
+            string[] arguments = ["test", "-scheme", project, "-configuration", configuration, "-destination", $"platform=watchOS Simulator,id={simulator.Udid}"];
+            var start = new ProcessStartInfo("xcodebuild", arguments) { WorkingDirectory = workspace };
+            var status = await Process.RunAsync(start, cancellation.Token).ConfigureAwait(false);
+            return status.ExitCode;
+        }
+
         return await TestAsync(Path.GetFullPath(project, workspace), framework, configuration, simulator.Udid, cancellation.Token).ConfigureAwait(false);
     }
 

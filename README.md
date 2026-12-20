@@ -42,7 +42,11 @@ Pin a full commit SHA. Renovate updates the pin. Each input has a `description` 
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
 | [`workflow-common-create-release.yml`](.github/workflows/workflow-common-create-release.yml) | Creates a GitHub release. |
 
-## Android device tests
+## Device tests
+
+Set `iosTestProject` and `tvosTestProject` to launcher paths for iPhone and Apple TV tests. Both can use the same project. Only the launcher needs the workload and receives `AppleDeviceTarget`. For watchOS, set `watchosTestScheme` to a shared Xcode test scheme available at the checkout root. The Apple Watch job uses xcodebuild.
+
+The workflow matches the platform in the project name, package ID or SDK targets. For example, `Player.Apple.tvOS.Tests.csproj` selects Apple TV. Shared `Player.Apple` changes select all configured simulators. The jobs use the shared macOS runner and Xcode settings.
 
 Set `androidTestProject` in the shared setup and build workflow to the path of an instrumentation project from the checkout root. Set `androidTestFramework` to override `net11.0-android`. The emulator job exposes that framework as the MSBuild property `AndroidDeviceTarget` so projects can keep plain .NET targets for desktop builds.
 
