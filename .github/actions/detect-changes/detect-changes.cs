@@ -178,6 +178,14 @@ internal static partial class Program
     /// <returns>Whether a path names a Mac-specific project or native input.</returns>
     private static bool HasMacOsPaths(IEnumerable<string> paths)
     {
+        foreach (var path in paths)
+        {
+            if (IsProjectFile(path) && HasMacOsPackageName(Path.GetFileNameWithoutExtension(path)))
+            {
+                return true;
+            }
+        }
+
         Matcher matcher = new(StringComparison.OrdinalIgnoreCase);
         matcher.AddIncludePatterns(["**/*.entitlements", "**/*.xcodeproj/**", "**/*.xcworkspace/**"]);
         matcher.AddExcludePatterns(["**/*.md", "**/*.markdown", "**/*.rst", "**/*.txt"]);
@@ -475,8 +483,8 @@ internal static partial class Program
     {
         foreach (var property in file.Properties)
         {
-            if (IsTargetProperty(property.Name) && overridden?.Contains(property.Name) != true
-                && ReferencesMatchingValue(property.Value, properties, matchesTarget))
+            if (overridden?.Contains(property.Name) != true
+                && MatchesPlatformProperty(property, properties, matchesTarget, matchesPackage))
             {
                 return true;
             }
@@ -484,7 +492,7 @@ internal static partial class Program
 
         foreach (var item in file.Items)
         {
-            if (item.ItemType is "PackageReference" or "GlobalPackageReference"
+            if (item.ItemType is "PackageReference" or "GlobalPackageReference" or "ProjectReference"
                 && ReferencesMatchingValue(item.Include, properties, matchesPackage))
             {
                 return true;
@@ -493,6 +501,21 @@ internal static partial class Program
 
         return false;
     }
+
+    /// <summary>Checks the project's own package identity as well as its target declarations.</summary>
+    /// <param name="property">The declaration to check.</param>
+    /// <param name="properties">The values available to the declaration.</param>
+    /// <param name="matchesTarget">Tests a framework, platform or runtime declaration.</param>
+    /// <param name="matchesPackage">Tests a package identifier.</param>
+    /// <returns>Whether the property identifies the requested platform.</returns>
+    private static bool MatchesPlatformProperty(
+        ProjectPropertyElement property,
+        Dictionary<string, List<string>> properties,
+        Func<string, bool> matchesTarget,
+        Func<string, bool> matchesPackage) =>
+        property.Name.Equals("PackageId", StringComparison.OrdinalIgnoreCase)
+            ? ReferencesMatchingValue(property.Value, properties, matchesPackage)
+            : IsTargetProperty(property.Name) && ReferencesMatchingValue(property.Value, properties, matchesTarget);
 
     /// <summary>Follows property references reachable from a target or package declaration.</summary>
     /// <param name="initial">The value declared by MSBuild.</param>
@@ -602,12 +625,16 @@ internal static partial class Program
         || name.Equals(Tvos, StringComparison.OrdinalIgnoreCase)
         || name.Equals(WatchOs, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Checks whether a referenced NuGet package identifies a Mac platform.</summary>
-    /// <param name="value">The package reference or an aliased package name.</param>
-    /// <returns>Whether the package name targets a Mac platform.</returns>
+    /// <summary>Matches Apple name segments even when a project targets plain .NET.</summary>
+    /// <param name="value">A package identifier, project path or alias.</param>
+    /// <returns>Whether the name identifies an Apple platform.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool HasMacOsPackageName(string value) =>
-        Array.Exists(value.Split(['.', '-', '_', ';'], StringSplitOptions.RemoveEmptyEntries), IsMacPlatform);
+        Array.Exists(
+            value.Split(['.', '-', '_', ';', '/', '\\'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            static name => IsMacPlatform(name)
+                || name.Equals("Apple", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Mac", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Checks for Windows-specific framework or platform declarations.</summary>
     /// <param name="value">The declared target list.</param>

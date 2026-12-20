@@ -34,7 +34,7 @@ Pin a full commit SHA. Renovate updates the pin. Each input has a `description` 
 
 | Workflow | What it does |
 | --- | --- |
-| [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds and tests on Linux and Windows, plus macOS for macOS target frameworks. Runs SonarCloud and Snyk when their tokens are passed. |
+| [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds and tests on Linux and Windows, plus macOS for Apple targets, project and package names, or native inputs. Runs SonarCloud and Snyk when their tokens are passed. |
 | [`workflow-common-build-and-test.yml`](.github/workflows/workflow-common-build-and-test.yml) | Builds and tests on one runner the caller names. |
 | [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | Runs CodeQL on C#, JavaScript, TypeScript and GitHub Actions. |
 | [`workflow-common-snyk.yml`](.github/workflows/workflow-common-snyk.yml) | Runs the Snyk scans. |
