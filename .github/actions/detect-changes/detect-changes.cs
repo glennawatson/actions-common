@@ -97,15 +97,15 @@ internal static partial class Program
 
         var macOs = detectMacOs && await AffectsPlatformAsync(files, baseline, new(HasMacOsTarget, HasMacOsPackageName, HasAppleName, HasMacOsPaths), cancellationToken).ConfigureAwait(false);
         var android = await AffectsDeviceAsync("DETECT_ANDROID", files, baseline, HasAndroidTarget, HasAndroidName, cancellationToken).ConfigureAwait(false);
-        var ios = await AffectsDeviceAsync("DETECT_IOS", files, baseline, HasIosTarget, HasIosName, cancellationToken).ConfigureAwait(false);
+        var simulators = await SelectSimulatorsAsync(files, baseline, cancellationToken).ConfigureAwait(false);
         var analysisRunner = detectAnalysisRunner && code
             ? await DetectAnalysisRunnerAsync(cancellationToken).ConfigureAwait(false)
             : string.Empty;
 
-        Console.WriteLine($"Changed files: {files?.Length ?? 0}. Code: {code}. Workflows: {workflows}. macOS: {macOs}. Android: {android}. iOS: {ios}. Analysis runner: {analysisRunner}.");
+        Console.WriteLine($"Files: {files?.Length ?? 0}. Code: {code}. Workflows: {workflows}. macOS: {macOs}. Android: {android}. Simulators: {simulators}. Analysis runner: {analysisRunner}.");
         await File.AppendAllLinesAsync(
             GetEnvironmentVariable("GITHUB_OUTPUT")!,
-            [$"code={Format(code)}", $"workflows={Format(workflows)}", $"macos={Format(macOs)}", $"android={Format(android)}", $"ios={Format(ios)}", $"analysis-runner={analysisRunner}"],
+            [$"code={Format(code)}", $"workflows={Format(workflows)}", $"macos={Format(macOs)}", $"android={Format(android)}", $"apple-simulators={simulators}", $"analysis-runner={analysisRunner}"],
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -653,26 +653,57 @@ internal static partial class Program
     private static bool HasMacOsPackageName(string value) =>
         Array.Exists(value.Split(['.', '-', '_', ';'], StringSplitOptions.RemoveEmptyEntries), IsMacPlatform);
 
-    /// <summary>Includes shared Apple projects in the iPhone simulator run.</summary>
-    /// <param name="value">Project name or package ID.</param>
-    /// <returns>Whether the name identifies iOS or shared Apple code.</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool HasIosName(string value) =>
-        Array.Exists(
-            value.Split(['.', '-', '_'], StringSplitOptions.TrimEntries),
-            static part => part.Equals(Ios, StringComparison.OrdinalIgnoreCase) || part.Equals("Apple", StringComparison.OrdinalIgnoreCase));
+    /// <summary>Builds a matrix of configured simulator platforms affected by this change.</summary>
+    /// <param name="files">Changed paths.</param>
+    /// <param name="baseline">The previous revision.</param>
+    /// <param name="cancellationToken">Cancels project reads.</param>
+    /// <returns>A JSON array of platform names.</returns>
+    private static async Task<string> SelectSimulatorsAsync(string[]? files, string? baseline, CancellationToken cancellationToken)
+    {
+        var selected = new List<string>();
+        foreach (var platform in new[] { Ios, Tvos, WatchOs })
+        {
+            if (await AffectsDeviceAsync(
+                $"DETECT_{platform.ToUpperInvariant()}",
+                files,
+                baseline,
+                value => HasSimulatorTarget(value, platform),
+                value => HasSimulatorName(value, platform),
+                cancellationToken).ConfigureAwait(false))
+            {
+                selected.Add($"\"{platform}\"");
+            }
+        }
 
-    /// <summary>Checks iOS target frameworks, platform identifiers and device or simulator runtimes.</summary>
+        return $"[{string.Join(',', selected)}]";
+    }
+
+    /// <summary>Uses the last platform segment so Apple.tvOS.Tests selects only Apple TV.</summary>
+    /// <param name="value">Project name or package ID.</param>
+    /// <param name="platform">The simulator platform.</param>
+    /// <returns>Whether the project targets this platform or shares Apple code.</returns>
+    private static bool HasSimulatorName(string value, string platform)
+    {
+        var parts = value.Split(['.', '-', '_'], StringSplitOptions.TrimEntries);
+        var suffix = Array.FindLast(parts, static part => IsMacPlatform(part) || part.Equals("Mac", StringComparison.OrdinalIgnoreCase));
+        return suffix is null
+            ? Array.Exists(parts, static part => part.Equals("Apple", StringComparison.OrdinalIgnoreCase))
+            : suffix.Equals(platform, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Checks target frameworks, platform identifiers and device or simulator runtimes.</summary>
     /// <param name="value">The declared target list.</param>
-    /// <returns>Whether the list includes iOS.</returns>
+    /// <param name="platform">The simulator platform.</param>
+    /// <returns>Whether the list includes this platform.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool HasIosTarget(string value) =>
+    private static bool HasSimulatorTarget(string value, string platform) =>
         Array.Exists(
             value.Split(';', StringSplitOptions.TrimEntries),
-            static target => target.Equals(Ios, StringComparison.OrdinalIgnoreCase)
-                || target.StartsWith("ios-", StringComparison.OrdinalIgnoreCase)
-                || target.StartsWith("iossimulator-", StringComparison.OrdinalIgnoreCase)
-                || (target.StartsWith("net", StringComparison.OrdinalIgnoreCase) && target.Contains("-ios", StringComparison.OrdinalIgnoreCase)));
+            target => target.Equals(platform, StringComparison.OrdinalIgnoreCase)
+                || target.StartsWith($"{platform}-", StringComparison.OrdinalIgnoreCase)
+                || target.StartsWith($"{platform}simulator-", StringComparison.OrdinalIgnoreCase)
+                || (target.StartsWith("net", StringComparison.OrdinalIgnoreCase)
+                    && target.AsSpan().TrimEnd("0123456789.").EndsWith($"-{platform}", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Matches Android as a whole project or package name segment.</summary>
     /// <param name="value">Project name or package ID.</param>

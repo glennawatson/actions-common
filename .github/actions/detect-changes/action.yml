@@ -14,6 +14,12 @@ inputs:
   detect-ios:
     description: Check whether iOS or shared Apple projects need simulator tests.
     default: 'false'
+  detect-tvos:
+    description: Check whether tvOS or shared Apple projects need simulator tests.
+    default: 'false'
+  detect-watchos:
+    description: Check whether watchOS or shared Apple projects need simulator tests.
+    default: 'false'
   detect-analysis-runner:
     description: Choose a runner for analysis of the entire checkout, not only the changed projects.
     default: 'false'
@@ -31,9 +37,9 @@ outputs:
   android:
     description: "'true' when an affected project has an Android name, package ID or target."
     value: ${{ steps.detect.outputs.android }}
-  ios:
-    description: "'true' when an affected project has an iOS or shared Apple name, package ID or iOS target."
-    value: ${{ steps.detect.outputs.ios }}
+  apple-simulators:
+    description: JSON array of affected simulator platforms with configured launchers.
+    value: ${{ steps.detect.outputs.apple-simulators }}
   analysis-runner:
     description: The runner suited to the platforms declared in the checkout.
     value: ${{ steps.detect.outputs.analysis-runner }}
@@ -61,6 +67,8 @@ runs:
         DETECT_MACOS: ${{ inputs.detect-macos }}
         DETECT_ANDROID: ${{ inputs.detect-android }}
         DETECT_IOS: ${{ inputs.detect-ios }}
+        DETECT_TVOS: ${{ inputs.detect-tvos }}
+        DETECT_WATCHOS: ${{ inputs.detect-watchos }}
         DETECT_ANALYSIS_RUNNER: ${{ inputs.detect-analysis-runner }}
       working-directory: ${{ runner.temp }}
       run: dotnet run --file "$GITHUB_ACTION_PATH/detect-changes.cs" -- "$EVENT_NAME" "$BEFORE" "$DETECT_MACOS" "$DETECT_ANALYSIS_RUNNER"

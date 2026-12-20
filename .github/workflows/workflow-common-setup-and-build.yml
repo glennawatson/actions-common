@@ -55,10 +55,15 @@ on:
         default: ''
         description: 'iOS launcher project relative to the checkout. Empty disables simulator tests.'
 
-      iosTestFramework:
+      tvosTestProject:
         type: string
-        default: 'net11.0-ios'
-        description: 'iOS framework used only for the simulator app.'
+        default: ''
+        description: 'tvOS launcher project relative to the checkout.'
+
+      watchosTestScheme:
+        type: string
+        default: ''
+        description: 'Xcode scheme for watchOS tests at the checkout root.'
 
       # Keep these defaults together until macos-latest provides Xcode 27.3.
       macosRunner:
@@ -211,7 +216,7 @@ jobs:
       code: ${{ steps.changes.outputs.code }}
       macos: ${{ steps.changes.outputs.macos }}
       android: ${{ steps.changes.outputs.android }}
-      ios: ${{ steps.changes.outputs.ios }}
+      apple-simulators: ${{ steps.changes.outputs.apple-simulators }}
       # Job conditions cannot read secrets. Pass only whether they are present.
       snyk-configured: ${{ secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '' }}
       sonar-configured: ${{ secrets.SONAR_TOKEN != '' }}
@@ -229,6 +234,8 @@ jobs:
           checkout: 'false'
           detect-android: ${{ inputs.performTests && inputs.androidTestProject != '' }}
           detect-ios: ${{ inputs.performTests && inputs.iosTestProject != '' }}
+          detect-tvos: ${{ inputs.performTests && inputs.tvosTestProject != '' }}
+          detect-watchos: ${{ inputs.performTests && inputs.watchosTestScheme != '' }}
           detect-analysis-runner: ${{ inputs.analysisRunner == '' && (secrets.SONAR_TOKEN != '' || (secrets.SNYK_TOKEN != '' && secrets.SNYK_ORG_ID != '')) }}
 
   android-tests:
@@ -264,10 +271,14 @@ jobs:
           project: ${{ inputs.androidTestProject }}
           framework: ${{ inputs.androidTestFramework }}
 
-  ios-tests:
-    name: iOS simulator tests
+  apple-simulator-tests:
+    name: ${{ matrix.platform }} simulator tests
     needs: changes
-    if: inputs.performTests && inputs.iosTestProject != '' && needs.changes.outputs.ios == 'true'
+    if: inputs.performTests && needs.changes.outputs.apple-simulators != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.changes.outputs.apple-simulators) }}
     runs-on: ${{ inputs.macosRunner }}
     timeout-minutes: 45
     permissions:
@@ -283,15 +294,18 @@ jobs:
         with:
           stamp-version: 'false'
           xcode-version: ${{ inputs.xcodeVersion }}
-      - name: Install iOS workload
-        run: dotnet workload install ios --skip-manifest-update
-      - name: Run tests on an iPhone simulator
+      - name: Install simulator workload
+        if: matrix.platform != 'watchos'
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: dotnet workload install "$PLATFORM"
+      - name: Run tests on the simulator
         uses: $/.github/actions/apple-simulator-test
         env:
-          IosDeviceTarget: ${{ inputs.iosTestFramework }}
+          AppleDeviceTarget: ${{ matrix.platform != 'watchos' && format('net11.0-{0}', matrix.platform) || '' }}
         with:
-          project: ${{ inputs.iosTestProject }}
-          framework: ${{ inputs.iosTestFramework }}
+          project: ${{ matrix.platform == 'ios' && inputs.iosTestProject || matrix.platform == 'tvos' && inputs.tvosTestProject || inputs.watchosTestScheme }}
+          framework: ${{ matrix.platform == 'watchos' && 'watchos' || format('net11.0-{0}', matrix.platform) }}
 
   snyk:
     name: Snyk
