@@ -21,8 +21,14 @@ public sealed class SonarCloudActionTests
     /// <summary>The sample project subfolder used inside temporary workspaces.</summary>
     private const string SampleFolder = "Sample";
 
+    /// <summary>The line that ends one source file's part of an LCOV report.</summary>
+    private const string LcovEnd = "end_of_record";
+
     /// <summary>The relative path of the SonarCloud action script inside the repository.</summary>
     private static readonly string ActionScriptRelativePath = Path.Combine(".github", "actions", "sonarcloud", "sonarcloud.cs");
+
+    /// <summary>The file End gathers the LCOV reports into, from the workspace's root.</summary>
+    private static readonly string GatheredLcov = Path.Combine("src", ".sonarqube", "javascript.lcov");
 
     /// <summary>Holds the compiled action output folder for this test class.</summary>
     private static string? _buildDirectory;
@@ -102,6 +108,54 @@ public sealed class SonarCloudActionTests
 
         var filenames = ReadClassFilenames(reportPath);
         await Assert.That(filenames).IsEquivalentTo([outsideFile, traversal, externalNuGet, string.Empty]);
+    }
+
+    /// <summary>
+    /// Verifies that End gathers the LCOV reports of every runner into the one file Sonar is told of, with each source file's path
+    /// rewritten to the local workspace, and leaves out what an earlier end gathered.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the child process and file operations.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task EndGathersLcovReportsWithLocalPaths(CancellationToken cancellationToken)
+    {
+        using var workspace = new TempWorkspace();
+        var module = await workspace.CreateSourceFileAsync(Path.Combine("src", SampleFolder, "Module.js"), cancellationToken).ConfigureAwait(false);
+        var collected = Path.Combine("src", "TestResults", "collected");
+        _ = await workspace.CreateFileAsync(
+            Path.Combine(collected, "linux", "browser.lcov"),
+            "SF:/home/runner/work/Repo/Repo/src/Sample/Module.js\nDA:1,2\nend_of_record\n"u8.ToArray(),
+            cancellationToken).ConfigureAwait(false);
+        _ = await workspace.CreateFileAsync(
+            Path.Combine(collected, "windows", "browser.lcov"),
+            "SF:D:\\a\\Repo\\Repo\\src\\Sample\\Module.js\nDA:1,0\nend_of_record\nSF:/elsewhere/Other.js\nDA:1,1\nend_of_record\n"u8.ToArray(),
+            cancellationToken).ConfigureAwait(false);
+        var gathered = await workspace.CreateFileAsync(GatheredLcov, "SF:stale.js\n"u8.ToArray(), cancellationToken).ConfigureAwait(false);
+
+        await workspace.RunEndAsync(ActionDll, cancellationToken).ConfigureAwait(false);
+
+        string[] expected =
+        [
+            $"SF:{module}", "DA:1,2", LcovEnd,
+            $"SF:{module}", "DA:1,0", LcovEnd,
+            "SF:/elsewhere/Other.js", "DA:1,1", LcovEnd,
+        ];
+        await Assert.That(await File.ReadAllLinesAsync(gathered, cancellationToken).ConfigureAwait(false)).IsEquivalentTo(expected);
+    }
+
+    /// <summary>Verifies that End writes the gathered file even when no test wrote an LCOV report, so Sonar finds the file it was told of.</summary>
+    /// <param name="cancellationToken">Cancels the child process and file operations.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task EndWritesAnEmptyGatheredFileWithoutLcovReports(CancellationToken cancellationToken)
+    {
+        using var workspace = new TempWorkspace();
+
+        await workspace.RunEndAsync(ActionDll, cancellationToken).ConfigureAwait(false);
+
+        var gathered = Path.Combine(workspace.Root, GatheredLcov);
+        await Assert.That(File.Exists(gathered)).IsTrue();
+        await Assert.That(await File.ReadAllLinesAsync(gathered, cancellationToken).ConfigureAwait(false)).IsEmpty();
     }
 
     /// <summary>Verifies that End leaves Sonar only the files it can read: text that exists inside the analyzed folder.</summary>

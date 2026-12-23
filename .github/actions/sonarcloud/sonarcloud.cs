@@ -44,11 +44,23 @@ internal static partial class Program
     /// <summary>Allows the Java calls Sonar's own plugins make, which JDK 24 and later warn about. JDK 23 and later accept it.</summary>
     private const string AllowUnsafeMemory = "--sun-misc-unsafe-memory-access=allow";
 
+    /// <summary>The variable that holds the folder the repository is checked out in.</summary>
+    private const string WorkspaceVariable = "GITHUB_WORKSPACE";
+
+    /// <summary>What the line of an LCOV report that names a source file starts with.</summary>
+    private const string LcovSourceFile = "SF:";
+
     /// <summary>The folder the build writes its analysis into, under the folder begin ran in.</summary>
     private static readonly string AnalysisOutput = Path.Combine(".sonarqube", "out");
 
     /// <summary>The folder the build writes each project's settings into, its list of files among them.</summary>
     private static readonly string AnalysisSettings = Path.Combine(".sonarqube", "conf");
+
+    /// <summary>
+    /// The one file End gathers every LCOV report into, under the folder begin ran in. Sonar looks for a JavaScript report inside each
+    /// project's own folder, where a report that came from a test project or another job never is, so it is given this path in full.
+    /// </summary>
+    private static readonly string JavaScriptCoverage = Path.Combine(".sonarqube", "javascript.lcov");
 
     /// <summary>The XML namespace of the scanner's ProjectInfo.xml files.</summary>
     private static readonly XNamespace ProjectInfoNamespace = "http://www.sonarsource.com/msbuild/integration/2015/1";
@@ -109,6 +121,7 @@ internal static partial class Program
                 "/d:sonar.cs.roslyn.ignoreIssues=true",
                 "/d:sonar.vbnet.roslyn.ignoreIssues=true",
                 $"/d:sonar.cs.cobertura.reportsPaths={coverageGlob}",
+                $"/d:sonar.javascript.lcov.reportPaths={Path.GetFullPath(JavaScriptCoverage)}",
                 .. IgnoreRuleSwitches(ignoreRules),
                 $"/d:sonar.exclusions={(exclusions is "" ? string.Empty : $"{exclusions},")}{TestOutputExclusion},{TestJsonExclusion}",
                 .. Switch("/d:sonar.coverage.exclusions=", coverageExclusions),
@@ -136,6 +149,7 @@ internal static partial class Program
         }
 
         RewriteCoberturaPaths();
+        GatherJavaScriptCoverage();
         RemoveUnreadableFiles();
         SetEnvironmentVariable(JavaOptionsVariable, $"{GetEnvironmentVariable(JavaOptionsVariable)} {AllowUnsafeMemory}".TrimStart());
         var standIns = CreateFileBasedAppProjectStandIns();
@@ -358,7 +372,7 @@ internal static partial class Program
     /// <returns>Whether the folder is inside the workspace.</returns>
     private static bool TryEnterWorkspaceFolder(string relative)
     {
-        var workspace = Path.GetFullPath(GetEnvironmentVariable("GITHUB_WORKSPACE")!);
+        var workspace = Path.GetFullPath(GetEnvironmentVariable(WorkspaceVariable)!);
         var folder = Path.GetFullPath(relative, workspace);
         if (!IsInside(workspace, folder))
         {
@@ -373,12 +387,45 @@ internal static partial class Program
     /// <summary>Rewrites cross-runner file paths in Cobertura reports under the current folder to local workspace paths.</summary>
     private static void RewriteCoberturaPaths()
     {
-        var workspace = Path.GetFullPath(GetEnvironmentVariable("GITHUB_WORKSPACE")!);
+        var workspace = Path.GetFullPath(GetEnvironmentVariable(WorkspaceVariable)!);
         Dictionary<string, string?> resolved = [with(StringComparer.Ordinal)];
         foreach (var report in Directory.EnumerateFiles(".", "*.cobertura.xml", RecursiveReports))
         {
             RewriteCoberturaReport(report, workspace, resolved);
         }
+    }
+
+    /// <summary>
+    /// Gathers the LCOV reports under the current folder into the one file Sonar was told of, with each source file's path rewritten
+    /// to the local workspace as the Cobertura paths are. The file is written even when there is no report, so Sonar finds it.
+    /// </summary>
+    private static void GatherJavaScriptCoverage()
+    {
+        var workspace = Path.GetFullPath(GetEnvironmentVariable(WorkspaceVariable)!);
+        var gathered = Path.GetFullPath(JavaScriptCoverage);
+        var ownFolder = Path.GetDirectoryName(gathered)!;
+        Dictionary<string, string?> resolved = [with(StringComparer.Ordinal)];
+        var lines = new List<string>();
+        var reports = 0;
+        foreach (var report in Directory.EnumerateFiles(".", "*.lcov", RecursiveReports).Order(StringComparer.Ordinal))
+        {
+            // What an earlier end gathered is not a report of its own.
+            if (IsInside(ownFolder, Path.GetFullPath(report)))
+            {
+                continue;
+            }
+
+            reports++;
+            foreach (var line in File.ReadLines(report))
+            {
+                var isSource = line.StartsWith(LcovSourceFile, StringComparison.Ordinal);
+                lines.Add(isSource && ResolveReportFile(line[LcovSourceFile.Length..], workspace, resolved) is { } local ? $"{LcovSourceFile}{local}" : line);
+            }
+        }
+
+        _ = Directory.CreateDirectory(ownFolder);
+        File.WriteAllLines(gathered, lines);
+        GitHubActions.Info($"{JavaScriptCoverage}: gathered {reports} LCOV report(s).");
     }
 
     /// <summary>Updates class file paths in one Cobertura report when they map to files in the local workspace.</summary>
