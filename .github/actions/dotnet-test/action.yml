@@ -73,6 +73,7 @@ runs:
           ${{ inputs.src-folder }}/**/coverage.cobertura.xml
           ${{ inputs.src-folder }}/**/coverage*.cobertura.xml
           ${{ inputs.src-folder }}/**/TestResults/**/*.cobertura.xml
+          ${{ inputs.src-folder }}/**/TestResults/**/*.lcov
         if-no-files-found: warn
         retention-days: 3
 
