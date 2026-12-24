@@ -2,6 +2,7 @@
 #:property TargetFramework=net11.0
 #:property PublishAot=false
 #:include ../GitHubActions.cs
+#:include ../AppleWorkloads.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
@@ -68,6 +69,10 @@ internal static partial class Program
             GitHubActions.Error($"Expected an iOS or tvOS target framework or watchos. Received '{framework}'.");
             return UsageError;
         }
+
+        // The simulator workload is installed after the .NET setup, so the Xcode it requires is selected here. The simulator
+        // runtime chosen next has to match that Xcode's SDK.
+        AppleWorkloads.SelectInstalledXcode(Environment.GetEnvironmentVariable("DOTNET_ROOT"));
 
         using var cancellation = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
