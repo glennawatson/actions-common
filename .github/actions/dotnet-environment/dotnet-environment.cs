@@ -1,5 +1,6 @@
 #!/usr/bin/env -S dotnet run --file
 #:include ../GitHubActions.cs
+#:include ../AppleWorkloads.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
@@ -51,6 +52,7 @@ internal static partial class Program
         if (exitCode == 0)
         {
             GitHubActions.Success($"Restored .NET workloads for {label}.");
+            AppleWorkloads.SelectInstalledXcode(GetEnvironmentVariable("DOTNET_ROOT"));
         }
 
         return exitCode;

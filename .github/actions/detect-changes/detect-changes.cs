@@ -4,6 +4,9 @@
 #:package Microsoft.Build
 #:package Microsoft.Extensions.FileSystemGlobbing
 #:include ../GitHubActions.cs
+#:include ../AppleWorkloads.cs
+#:include ../MacOsRunnerSelection.cs
+#:include ../MacOsRunnerNotFoundException.cs
 
 // Copyright (c) Glenn Watson and Contributors. All rights reserved.
 // Glenn Watson and Contributors licenses this file to you under the MIT license.
@@ -77,9 +80,25 @@ internal static partial class Program
         Directory.SetCurrentDirectory(GetEnvironmentVariable("GITHUB_WORKSPACE")!);
         GitHubActions.Step($"Detecting repository changes for event '{eventName}'...");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TimeoutSeconds));
-        await DetectAndReportAsync(eventName, before, detectMacOs, detectAnalysisRunner, timeout.Token).ConfigureAwait(false);
-        return 0;
+        try
+        {
+            await DetectAndReportAsync(eventName, before, detectMacOs, detectAnalysisRunner, timeout.Token).ConfigureAwait(false);
+            return 0;
+        }
+        catch (MacOsRunnerNotFoundException exception)
+        {
+            GitHubActions.Error(exception.Message, title: "macOS runner");
+            return 1;
+        }
     }
+
+    /// <summary>Chooses the macOS runner only when a macOS job will run, because the choice needs a network request.</summary>
+    /// <param name="macOs">Whether the macOS build runs.</param>
+    /// <param name="simulators">The JSON array of simulator platforms to test.</param>
+    /// <param name="cancellationToken">Cancels file reads and requests.</param>
+    /// <returns>The runner label, or empty when no macOS job runs.</returns>
+    private static Task<string> MacOsRunnerAsync(bool macOs, string simulators, CancellationToken cancellationToken) =>
+        macOs || simulators != "[]" ? MacOsRunnerSelection.SelectAsync(cancellationToken) : Task.FromResult(string.Empty);
 
     /// <summary>Writes the change categories for the requested comparison.</summary>
     /// <param name="eventName">The workflow event.</param>
@@ -105,20 +124,24 @@ internal static partial class Program
         var macOs = detectMacOs && await AffectsPlatformAsync(files, baseline, new(HasMacOsTarget, HasMacOsPackageName, HasAppleName, HasMacOsPaths), cancellationToken).ConfigureAwait(false);
         var android = await AffectsDeviceAsync("DETECT_ANDROID", files, baseline, HasAndroidTarget, HasAndroidName, cancellationToken).ConfigureAwait(false);
         var simulators = await SelectSimulatorsAsync(files, baseline, cancellationToken).ConfigureAwait(false);
+        var macOsRunner = await MacOsRunnerAsync(macOs, simulators, cancellationToken).ConfigureAwait(false);
         var analysisRunner = detectAnalysisRunner && code
             ? await DetectAnalysisRunnerAsync(cancellationToken).ConfigureAwait(false)
             : string.Empty;
 
         var runnerDisplay = analysisRunner.Length == 0 ? "(default)" : analysisRunner;
+        var macOsRunnerDisplay = macOsRunner.Length == 0 ? "(not needed)" : macOsRunner;
+        var platforms = $"macOS={macOs}, macOS runner={macOsRunnerDisplay}, Android={android}, Simulators={simulators}";
         GitHubActions.Success(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"Detected changes: Files={files?.Length ?? 0}, Code={code}, Workflows={workflows}, macOS={macOs}, Android={android}, Simulators={simulators}, Analysis runner={runnerDisplay}."));
+                $"Detected changes: Files={files?.Length ?? 0}, Code={code}, Workflows={workflows}, {platforms}, Analysis runner={runnerDisplay}."));
         await GitHubActions.SetOutputsAsync(
             [
                 ("code", Format(code)),
                 ("workflows", Format(workflows)),
                 (MacOs, Format(macOs)),
+                ("macos-runner", macOsRunner),
                 (Android, Format(android)),
                 ("apple-simulators", simulators),
                 ("analysis-runner", analysisRunner),
