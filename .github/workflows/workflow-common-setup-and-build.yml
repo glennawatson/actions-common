@@ -477,22 +477,21 @@ jobs:
           # Both Windows legs report runner.os as Windows, so the Arm64 leg needs its own artifact names.
           artifact-suffix: ${{ runner.arch == 'ARM64' && '-ARM64' || '' }}
 
-  # Linux always builds. Add macOS when the change affects Apple projects or native inputs.
+  # Keep the Linux check name stable now that macOS queues separately.
   build-unix:
+    name: build-unix (ubuntu-latest)
     needs: changes
     if: ${{ !cancelled() }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(needs.changes.outputs.code != 'false' && needs.changes.outputs.macos == 'true' && format('["ubuntu-latest","{0}"]', needs.changes.outputs.macos-runner) || '["ubuntu-latest"]') }}
-    env:
+    runs-on: ubuntu-latest
+    env: &unix-env
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
-    steps:
+    steps: &unix-steps
       - name: Checkout
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Refresh the apt package lists
         if: runner.os == 'Linux' && inputs.linuxPackages != ''
@@ -531,6 +530,7 @@ jobs:
         run: dotnet run --file "$SETUP_APP"
 
       - name: Build
+        id: build
         uses: $/.github/actions/dotnet-build
         with:
           configuration: ${{ inputs.configuration }}
@@ -539,6 +539,7 @@ jobs:
           create-packages: 'false'
 
       - name: Test
+        id: test
         if: inputs.performTests == true
         uses: $/.github/actions/dotnet-test
         with:
@@ -549,6 +550,82 @@ jobs:
           test-timeout: ${{ inputs.testTimeout }}
           test-projects: ${{ inputs.testProjects }}
 
+  # GitHub can cancel a queued macOS job before it gets a runner. Such a job has no
+  # outputs. Even a failed checkout counts as a start and stops the retry chain.
+  build-macos:
+    name: Build and test on macOS
+    needs: changes
+    if: &macos-required ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.macos == 'true' }}
+    runs-on: ${{ needs.changes.outputs.macos-runner }}
+    timeout-minutes: 360
+    continue-on-error: true
+    env: *unix-env
+    outputs: &macos-outputs
+      started: ${{ steps.checkout.outcome != '' }}
+      # The result job needs the actual outcomes because each attempt allows failure.
+      passed: >-
+        ${{ job.status == 'success' && steps.build.outcome == 'success' &&
+        (!inputs.performTests || steps.test.outcome == 'success') }}
+    steps: *unix-steps
+
+  build-macos-second-try:
+    name: Build and test on macOS (second try)
+    needs: [changes, build-macos]
+    if: >-
+      ${{ !cancelled() && needs.build-macos.result != 'skipped' &&
+      needs.build-macos.outputs.started != 'true' }}
+    runs-on: ${{ needs.changes.outputs.macos-runner }}
+    timeout-minutes: 360
+    continue-on-error: true
+    env: *unix-env
+    outputs: *macos-outputs
+    steps: *unix-steps
+
+  build-macos-third-try:
+    name: Build and test on macOS (third try)
+    needs: [changes, build-macos-second-try]
+    if: >-
+      ${{ !cancelled() && needs.build-macos-second-try.result != 'skipped' &&
+      needs.build-macos-second-try.outputs.started != 'true' }}
+    runs-on: ${{ needs.changes.outputs.macos-runner }}
+    timeout-minutes: 360
+    continue-on-error: true
+    env: *unix-env
+    outputs: *macos-outputs
+    steps: *unix-steps
+
+  build-macos-fourth-try:
+    name: Build and test on macOS (fourth try)
+    needs: [changes, build-macos-third-try]
+    if: >-
+      ${{ !cancelled() && needs.build-macos-third-try.result != 'skipped' &&
+      needs.build-macos-third-try.outputs.started != 'true' }}
+    runs-on: ${{ needs.changes.outputs.macos-runner }}
+    timeout-minutes: 360
+    continue-on-error: true
+    env: *unix-env
+    outputs: *macos-outputs
+    steps: *unix-steps
+
+  build-macos-result:
+    name: macOS result
+    needs: [changes, build-macos, build-macos-second-try, build-macos-third-try, build-macos-fourth-try]
+    if: *macos-required
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check that a macOS runner took the job
+        if: ${{ !contains(needs.*.outputs.started, 'true') }}
+        run: |
+          echo "::error title=macOS::No runner took the macOS job in four attempts."
+          exit 1
+      - name: Check that the macOS job passed
+        if: ${{ !contains(needs.*.outputs.passed, 'true') }}
+        run: |
+          echo "::error title=macOS::The macOS job started but did not pass. See the attempt that ran for details."
+          exit 1
+
   collect-coverage:
     permissions:
       contents: read
@@ -556,7 +633,11 @@ jobs:
     needs:
       - build-windows
       - build-unix
-    if: ${{ !cancelled() && inputs.performTests == true && needs.build-windows.result == 'success' && needs.build-unix.result == 'success' }}
+      - build-macos-result
+    if: >-
+      ${{ !cancelled() && inputs.performTests && needs.build-windows.result == 'success' &&
+      needs.build-unix.result == 'success' &&
+      (needs.build-macos-result.result == 'success' || needs.build-macos-result.result == 'skipped') }}
     runs-on: ubuntu-latest
     env:
       EXPORT_CODECOV: ${{ inputs.uploadCodecov && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false) }}

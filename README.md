@@ -42,6 +42,12 @@ Pin a full commit SHA. Renovate updates the pin. Each input has a `description` 
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
 | [`workflow-common-create-release.yml`](.github/workflows/workflow-common-create-release.yml) | Creates a GitHub release. |
 
+## macOS builds
+
+When a change needs macOS, the setup and build workflow queues the build up to four times in the same run. It tries again immediately only if GitHub could not assign a runner. Once checkout starts, a failure stops the retries. Cancelling the workflow stops them too.
+
+The **macOS result** check fails if no runner starts or the job that ran fails. Coverage waits for this check whenever macOS is required. Simulator tests run separately.
+
 ## Device tests
 
 Set `iosTestProject` and `tvosTestProject` to launcher paths for iPhone and Apple TV tests. Both can use the same project. Only the launcher needs the workload and receives `AppleDeviceTarget`. For watchOS, set `watchosTestScheme` to a shared Xcode test scheme available at the checkout root. The Apple Watch job uses xcodebuild.
