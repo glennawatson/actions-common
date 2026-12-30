@@ -36,7 +36,7 @@ Pin a full commit SHA. Renovate updates the pin. Each input has a `description` 
 | --- | --- |
 | [`workflow-common-setup-and-build.yml`](.github/workflows/workflow-common-setup-and-build.yml) | Builds and tests on Linux and Windows, plus macOS for Apple targets, project and package names, or native inputs. Runs SonarCloud and Snyk when their tokens are passed. |
 | [`workflow-common-build-and-test.yml`](.github/workflows/workflow-common-build-and-test.yml) | Builds and tests on one runner the caller names. |
-| [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | Runs CodeQL on C#, JavaScript, TypeScript and GitHub Actions. |
+| [`workflow-common-codeql.yml`](.github/workflows/workflow-common-codeql.yml) | Scans C# and GitHub Actions with CodeQL. Set `analyzeJavaScript: true` to include JavaScript and TypeScript. |
 | [`workflow-common-snyk.yml`](.github/workflows/workflow-common-snyk.yml) | Runs the Snyk scans. |
 | [`workflow-common-scorecard.yml`](.github/workflows/workflow-common-scorecard.yml) | Runs OpenSSF Scorecard. |
 | [`workflow-common-release.yml`](.github/workflows/workflow-common-release.yml) | Builds, signs and releases packages. |
@@ -54,6 +54,16 @@ With tests enabled, an Android project name, package ID, target framework or run
 
 ## Analysis
 
+### CodeQL
+
+The default `csharpBuildMode: none` scans C# source across the checkout without compiling the solution. CodeQL can restore dependencies to resolve types. The workflow honours `dotnetVersions` and `installWorkloads` and skips version stamping.
+
+Set `csharpBuildMode: manual` to trace the build of `solutionFile` under `srcFolder` when you need source generator output or code specific to a target framework. The build uses `configuration`, which defaults to `Release`.
+
+For file-based apps, set `csharpFileBasedApps` to the paths or globs to build, one per line. This always traces the selected apps because source scanning skips hidden directories such as `.github`.
+
+### SonarCloud and Snyk
+
 - SonarCloud and Snyk run on `analysisRunner`, default `windows-latest`. They never run on macOS.
 - SonarCloud runs when `SONAR_TOKEN` is passed and imports the merged coverage from the test runs. Use the `sonar*` inputs to change the project key, organisation, exclusions and ignored rules.
 - Snyk runs when `SNYK_TOKEN` and `SNYK_ORG_ID` are passed. Findings are advisory and fork pull requests are skipped. Configure it with Actions variables: `SNYK_PROJECT_FILE`, `SNYK_TARGET_FRAMEWORK`, `SNYK_CODE_ENABLED`, `SNYK_SECRETS_ENABLED`, `SNYK_IAC_PATH`, `SNYK_CONTAINER_DOCKERFILE`, `SNYK_CONTAINER_CONTEXT` and `SNYK_API`.
@@ -68,7 +78,7 @@ With tests enabled, an Android project name, package ID, target framework or run
 | [`ci-result`](.github/actions/ci-result) | Checks the results of the jobs in `needs` for pull requests and the merge queue. Set `fail-on-skipped` to `true` when every job must run. |
 | [`dotnet-environment`](.github/actions/dotnet-environment) | Sets up the .NET SDK, workloads and the version. |
 | [`dotnet-build`](.github/actions/dotnet-build) | Restores, builds and optionally packs. |
-| [`dotnet-build-file-based-apps`](.github/actions/dotnet-build-file-based-apps) | Builds every C# file-based app that matches a set of globs. |
+| [`dotnet-build-file-based-apps`](.github/actions/dotnet-build-file-based-apps) | Builds the C# apps selected by the globs. Set `max-parallel` above 1 for independent apps. The default is 1. Builds that share a SonarScanner directory always run one at a time. |
 | [`dotnet-test`](.github/actions/dotnet-test) | Runs tests on Microsoft.Testing.Platform with coverage. |
 | [`android-emulator-test`](.github/actions/android-emulator-test) | Runs a test project on an Android emulator. Linux x64 only. |
 | [`apple-simulator-test`](.github/actions/apple-simulator-test) | Runs a test project on an iOS or tvOS simulator. macOS only. |

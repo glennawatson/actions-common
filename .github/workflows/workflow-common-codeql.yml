@@ -1,7 +1,6 @@
 name: Common CodeQL Analysis
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: common-codeql-${{ github.workflow }}-${{ inputs.srcFolder }}-${{ inputs.solutionFile }}-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
@@ -12,8 +11,8 @@ on:
     inputs:
       dotnetVersions:
         type: string
-        default: '11.0.x'
-        description: 'Newline-separated list of .NET SDK versions'
+        default: ''
+        description: 'Extra .NET SDK versions, one per line. The setup action always installs .NET 11.'
 
       srcFolder:
         type: string
@@ -23,7 +22,7 @@ on:
       solutionFile:
         type: string
         default: ''
-        description: 'Solution file relative to srcFolder'
+        description: 'Solution relative to srcFolder for workload restore and manual builds. Source scanning covers the checkout.'
 
       configuration:
         type: string
@@ -33,17 +32,22 @@ on:
       installWorkloads:
         type: boolean
         default: false
-        description: 'Run workload restore before build'
+        description: 'Restore .NET workloads before C# analysis in either build mode.'
 
       analyzeCSharp:
         type: boolean
         default: true
         description: 'Run CodeQL C# analysis'
 
+      csharpBuildMode:
+        type: string
+        default: 'none'
+        description: 'Use "none" to scan C# source without a build, or "manual" to trace a solution build for generated code and target-specific compilation. File-based apps always use "manual".'
+
       csharpFileBasedApps:
         type: string
         default: ''
-        description: 'Newline-separated globs of C# file-based apps to build for the C# analysis in place of the solution (e.g. ".github/actions/*/*.cs"). A line starting with "!" excludes matches. Empty builds the solution.'
+        description: 'Newline-separated globs of C# file-based apps to build and trace (e.g. ".github/actions/*/*.cs"). A line starting with "!" excludes matches. Leave empty to use csharpBuildMode.'
 
       csharpRunsOn:
         type: string
@@ -72,14 +76,19 @@ jobs:
       security-events: write
     if: ${{ inputs.analyzeCSharp }}
     runs-on: ${{ inputs.csharpRunsOn }}
+    timeout-minutes: 180
     env:
+      # Source scanning skips hidden directories such as .github, where action scripts often live.
+      CSHARP_BUILD_MODE: ${{ inputs.csharpFileBasedApps != '' && 'manual' || inputs.csharpBuildMode }}
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 1
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
-        fetch-depth: 0
+        # Only a traced build needs MinVer and the tags it reads.
+        fetch-depth: ${{ env.CSHARP_BUILD_MODE == 'none' && 1 || 0 }}
+        persist-credentials: false
 
     - name: Setup .NET Environment
       uses: $/.github/actions/dotnet-environment
@@ -88,15 +97,15 @@ jobs:
         src-folder: ${{ inputs.srcFolder }}
         solution-file: ${{ inputs.solutionFile }}
         install-workloads: ${{ inputs.installWorkloads && 'true' || 'false' }}
+        stamp-version: ${{ env.CSHARP_BUILD_MODE != 'none' }}
 
     - name: Initialize CodeQL
       uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
       with:
         languages: csharp
-        build-mode: manual
+        build-mode: ${{ env.CSHARP_BUILD_MODE }}
         queries: security-extended
 
-    # CodeQL's buildless C# mode skips hidden folders such as .github, so file-based apps are built and traced instead.
     - name: Build file-based apps
       if: inputs.csharpFileBasedApps != ''
       uses: $/.github/actions/dotnet-build-file-based-apps
@@ -104,8 +113,8 @@ jobs:
         apps: ${{ inputs.csharpFileBasedApps }}
         configuration: ${{ inputs.configuration }}
 
-    - name: Build
-      if: inputs.csharpFileBasedApps == ''
+    - name: Build the solution for CodeQL
+      if: env.CSHARP_BUILD_MODE == 'manual' && inputs.csharpFileBasedApps == ''
       uses: $/.github/actions/dotnet-build
       with:
         configuration: ${{ inputs.configuration }}
@@ -127,10 +136,13 @@ jobs:
       security-events: write
     if: ${{ inputs.analyzeActions }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
 
     - name: Initialize CodeQL
       uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
@@ -152,10 +164,13 @@ jobs:
       security-events: write
     if: ${{ inputs.analyzeJavaScript }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
 
     - name: Initialize CodeQL
       uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4

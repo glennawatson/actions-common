@@ -17,6 +17,8 @@ env:
   ACTION_APPS: |
     .github/actions/*/*.cs
     .github/tests/*.cs
+  # These apps have independent build outputs. The SonarCloud job shares a scanner directory.
+  APP_BUILD_PARALLELISM: '4'
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -27,6 +29,7 @@ jobs:
   analyze-csharp:
     name: Build action apps (Linux) and analyze C#
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
       actions: read
@@ -39,7 +42,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup .NET Environment
-        uses: ./.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
@@ -52,9 +55,10 @@ jobs:
           queries: security-extended
 
       - name: Build every action's C# app
-        uses: ./.github/actions/dotnet-build-file-based-apps
+        uses: $/.github/actions/dotnet-build-file-based-apps
         with:
           apps: ${{ env.ACTION_APPS }}
+          max-parallel: ${{ env.APP_BUILD_PARALLELISM }}
 
       - name: Analyze C# with CodeQL
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
@@ -67,9 +71,13 @@ jobs:
       - name: Run Apple workload tests
         run: dotnet run --file .github/tests/AppleWorkloadsTests.cs
 
+      - name: Test parallel file-based app builds
+        run: dotnet run --file .github/tests/DotnetBuildFileBasedAppsTests.cs
+
   build-windows:
     name: Build action apps (Windows)
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,14 +85,15 @@ jobs:
           persist-credentials: false
 
       - name: Setup .NET Environment
-        uses: ./.github/actions/dotnet-environment
+        uses: $/.github/actions/dotnet-environment
         with:
           stamp-version: 'false'
 
       - name: Build every action's C# app
-        uses: ./.github/actions/dotnet-build-file-based-apps
+        uses: $/.github/actions/dotnet-build-file-based-apps
         with:
           apps: ${{ env.ACTION_APPS }}
+          max-parallel: ${{ env.APP_BUILD_PARALLELISM }}
 
       - name: Run GitHub Actions output tests
         run: dotnet run --file .github/tests/GitHubActionsTests.cs -- --config-file .github/tests/testconfig.json
@@ -92,9 +101,13 @@ jobs:
       - name: Run Apple workload tests
         run: dotnet run --file .github/tests/AppleWorkloadsTests.cs
 
+      - name: Test parallel file-based app builds
+        run: dotnet run --file .github/tests/DotnetBuildFileBasedAppsTests.cs
+
   analyze-actions:
     name: Analyze GitHub Actions with CodeQL
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
@@ -119,7 +132,7 @@ jobs:
 
   sonarcloud:
     name: SonarCloud
-    uses: ./.github/workflows/workflow-common-sonarcloud-file-based-apps.yml
+    uses: $/.github/workflows/workflow-common-sonarcloud-file-based-apps.yml
     with:
       # Reusable workflow calls cannot read env, so this repeats ACTION_APPS.
       apps: |
@@ -138,6 +151,7 @@ jobs:
     if: always()
     needs: [analyze-csharp, build-windows, analyze-actions, sonarcloud]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions: {}
     steps:
       - name: Require every job

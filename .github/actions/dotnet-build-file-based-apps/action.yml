@@ -13,6 +13,10 @@ inputs:
     description: 'The .sonarqube folder of a running SonarScanner analysis, so the builds are analysed. Empty when no analysis is running.'
     required: false
     default: ''
+  max-parallel:
+    description: 'Maximum number of independent apps to build at once, capped at the processor count. SonarScanner builds always run one at a time.'
+    required: false
+    default: '1'
 
 runs:
   using: composite
@@ -23,6 +27,7 @@ runs:
         APPS: ${{ inputs.apps }}
         CONFIGURATION: ${{ inputs.configuration }}
         SONARQUBE_TEMP_PATH: ${{ inputs.sonarqube-temp-path }}
+        FILE_BASED_APPS_MAX_PARALLEL: ${{ inputs.max-parallel }}
       # Runs from the temp folder so this action's own app does not pick up the caller's Directory.Build.props.
       working-directory: ${{ runner.temp }}
       run: dotnet run --file "$GITHUB_ACTION_PATH/dotnet-build-file-based-apps.cs" -- "$GITHUB_WORKSPACE" "$APPS" "$CONFIGURATION" "$SONARQUBE_TEMP_PATH"
